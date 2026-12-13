@@ -5,7 +5,7 @@ CSS_CODE = """
 <style>
     @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;700&family=Montserrat:wght@800&display=swap');
     :root { --primary: #0066CC; --accent: #FFB100; --font-head: 'Montserrat', sans-serif; --font-body: 'Poppins', sans-serif; }
-    body { background-image: url('https://images.unsplash.com/photo-1533107862482-0e6974b06ec4?q=80&w=2574&auto=format&fit=crop'); background-size: cover; background-attachment: fixed; color: #111; font-family: var(--font-body); margin: 0; padding-bottom: 90px; padding-top: 60px; overflow-x: hidden;}
+    body { background-color: #1b3a6b; background-image: linear-gradient(160deg, rgba(0,102,204,0.55), rgba(255,177,0,0.35)), url('https://images.unsplash.com/photo-1533107862482-0e6974b06ec4?q=80&w=2574&auto=format&fit=crop'); background-size: cover; background-attachment: fixed; color: #111; font-family: var(--font-body); margin: 0; padding-bottom: 90px; padding-top: 60px; overflow-x: hidden;}
     
     /* MODO ZEN */
     body.mode-zen { background-image: none !important; background-color: #FDF6E3 !important; font-family: 'Comic Sans MS', sans-serif !important; }
@@ -50,7 +50,7 @@ CSS_CODE = """
     .mission-node { position: relative; z-index: 1; width: 85%; background: white; border-radius: 20px; padding: 15px; display: flex; align-items: center; box-shadow: 0 5px 15px rgba(0,0,0,0.2); margin-bottom: 30px; border: 4px solid transparent; cursor: pointer; }
     .mission-node.left { align-self: flex-start; margin-right: 10%; }
     .mission-node.right { align-self: flex-end; margin-left: 10%; flex-direction: row-reverse; text-align: right; }
-    .mission-node.locked { background: rgba(220,220,220,0.9); filter: grayscale(1); opacity: 0.8; pointer-events: none;}
+    .mission-node.locked { background: rgba(220,220,220,0.9); opacity: 0.9; }
     .mission-node.active { border-color: var(--primary); animation: pulse 2s infinite; }
     .mission-node.completed { border-color: #00b894; background: #f0fff4; }
     .node-icon { width: 60px; height: 60px; background: #eee; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; margin: 0 15px; }
@@ -111,5 +111,41 @@ CSS_CODE = """
     .dock-item { font-size: 1.5rem; color: #aaa; cursor: pointer; transition: 0.2s; display: flex; flex-direction: column; align-items: center; gap: 4px;}
     .dock-item span { font-size: 0.6rem; font-weight: bold; font-family: var(--font-head); }
     .dock-item.active { color: var(--primary); transform: translateY(-3px); }
+
+    /* === MEJORAS: accesibilidad, altavoces, misiones, avisos === */
+    :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+    .speak-btn { background: #fff; border: 2px solid var(--primary); border-radius: 50%; width: 38px; height: 38px; min-width: 38px; font-size: 1rem; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+    .speak-btn:active { transform: scale(0.92); }
+    .game-opt { display: flex; align-items: center; gap: 10px; justify-content: space-between; }
+    .game-opt .opt-text { flex-grow: 1; }
+    .mission-steps { text-align: left; margin: 0 0 12px 0; padding-left: 22px; }
+    .mission-steps li { margin-bottom: 6px; }
+    .mission-card-desc { display: block; margin-top: 4px; }
+    .avatar-item { position: relative; }
+    .avatar-item.locked { filter: grayscale(1); opacity: 0.75; }
+    .avatar-item .lock-badge { position: absolute; top: -6px; right: -6px; font-size: 0.85rem; background: #222; color: #FFD700; border-radius: 50%; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; }
+    .avatar-item.special-unlocked { background: linear-gradient(145deg, #fff3b0, #FFD700); border-color: #b8860b; box-shadow: 0 0 12px rgba(255,215,0,0.7); }
+    #error-toast { position: fixed; left: 50%; bottom: 95px; transform: translateX(-50%); background: #333; color: #fff; padding: 10px 18px; border-radius: 20px; z-index: 3000; display: none; font-size: 0.85rem; box-shadow: 0 4px 15px rgba(0,0,0,0.4); max-width: 90vw; text-align: center; }
+    .map-pin { touch-action: none; user-select: none; -webkit-user-select: none; }
+    .map-pin.dragging { transform: translate(-50%, -50%) scale(1.15); z-index: 20; }
+    #golden-star { background: none; border: none; }
+    .student-chip { display: inline-block; background: #fff; border: 2px solid var(--primary); color: #111; border-radius: 18px; padding: 6px 14px; margin: 3px; cursor: pointer; font-weight: bold; }
+    .timer-controls { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+    /* Utilidades mínimas de reserva si el CDN de Bootstrap falla */
+    .d-flex{display:flex}.gap-2{gap:.5rem}.mb-0{margin-bottom:0}.mb-2{margin-bottom:.5rem}.mb-3{margin-bottom:1rem}.mb-4{margin-bottom:1.5rem}
+    .mt-1{margin-top:.25rem}.mt-2{margin-top:.5rem}.mt-3{margin-top:1rem}.mt-4{margin-top:1.5rem}
+    .text-center{text-align:center}.fw-bold{font-weight:700}.small{font-size:.875em}
+    .text-secondary{color:#6c757d}.text-dark{color:#212529}.text-white{color:#fff}
+    .row{display:flex;flex-wrap:wrap}.col-6{width:50%;padding:0 4px;box-sizing:border-box}.col-4{width:33.333%;box-sizing:border-box}
+    .badge{display:inline-block;padding:.35em .65em;border-radius:.375rem;font-weight:700}
+    .bg-warning{background:#ffc107}.bg-success{background:#198754}.text-dark{color:#212529}
+    .progress{display:flex;height:1rem;background:#e9ecef;border-radius:.375rem;overflow:hidden}
+    .progress-bar{height:100%;transition:width .6s ease}
+    .btn{display:inline-block;padding:.375rem .75rem;border-radius:.375rem;border:1px solid transparent;cursor:pointer;font-weight:600}
+    .btn-dark{background:#212529;color:#fff}.btn-danger{background:#dc3545;color:#fff}.btn-warning{background:#ffc107;color:#000}
+    .btn-outline{background:transparent;border-color:#6c757d;color:#333}.w-100{width:100%}
+    .justify-content-between{justify-content:space-between}.justify-content-center{justify-content:center}
+    .align-items-center{align-items:center}.g-3{gap:1rem}.g-2{gap:.5rem}.g-1{gap:.25rem}
+    .p-3{padding:1rem}.fs-1{font-size:2.5rem}.fs-6{font-size:1rem}
 </style>
 """

@@ -1,15 +1,18 @@
-import streamlit as st
 
 # ==========================================================
 # 6. HTML FINAL (VISTAS COMPLETAS)
+# Mejoras: zoom permitido, textos según idioma (dock, portfolio,
+# chat, temporizador), título de capítulo visible, estrella dorada
+# presente, avatares especiales, exportar/importar progreso,
+# cambiar de alumno, pasos de misión y accesibilidad (roles/aria).
 # ==========================================================
-def build_html_code(t, CSS_CODE, JS_CODE):
+def build_html_code(t, CSS_CODE, JS_CODE, lang_code="fr", chapter_title="", timer_min=45):
     HTML_CODE = f"""
 <!DOCTYPE html>
-<html lang="es">
+<html lang="{lang_code}">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     {CSS_CODE}
@@ -17,7 +20,7 @@ def build_html_code(t, CSS_CODE, JS_CODE):
 <body>
     <!-- HEADER NATIVO CON ESPACIO PARA EL TEMPORIZADOR -->
     <div id="app-header" class="app-header">
-        <button class="back-btn" onclick="window.app.nav('home')"><i class="fa-solid fa-chevron-left"></i></button>
+        <button class="back-btn" aria-label="{t['back']}" onclick="window.app.nav('home')"><i class="fa-solid fa-chevron-left"></i></button>
         <div id="header-title" class="header-title">TITRE</div>
         <div id="escape-timer" style="font-weight:bold; color:#dc3545; font-size:1.2rem; display:none; margin-right:15px;"></div>
     </div>
@@ -28,21 +31,24 @@ def build_html_code(t, CSS_CODE, JS_CODE):
         <button class="btn-zen" onclick="window.app.toggleZen()">🧠 Zen</button>
     </div>
 
+    <!-- AVISO DISCRETO DE ERRORES (antes se ocultaban) -->
+    <div id="error-toast" role="alert"></div>
+
     <!-- CHATBOT FLOTANTE (COACH OLYMPIQUE) -->
-    <div class="chatbot-toggle" onclick="window.app.toggleChat()">
+    <div class="chatbot-toggle" role="button" tabindex="0" aria-label="Coach" onclick="window.app.toggleChat()">
         <i class="fa-solid fa-robot"></i>
     </div>
     <div id="chat-window" class="chat-window">
         <div class="chat-header">
             <span>🏅 Coach Olympique</span>
-            <i class="fa-solid fa-xmark" style="cursor:pointer;" onclick="window.app.toggleChat()"></i>
+            <i class="fa-solid fa-xmark" style="cursor:pointer;" role="button" tabindex="0" aria-label="{t['close']}" onclick="window.app.toggleChat()"></i>
         </div>
         <div id="chat-body" class="chat-body">
-            <div class="chat-bubble bot-bubble">Bonjour ! Besoin d'un indice ? / ¿Necesitas una pista? / Need a hint?</div>
+            <div class="chat-bubble bot-bubble">{t['chat_hello']}</div>
         </div>
         <div class="chat-footer">
-            <input type="text" id="chat-input" class="chat-input" placeholder="Pose ta question..." onkeypress="if(event.key === 'Enter') window.app.sendChatMessage()">
-            <button class="chat-send" onclick="window.app.sendChatMessage()"><i class="fa-solid fa-paper-plane"></i></button>
+            <input type="text" id="chat-input" class="chat-input" placeholder="{t['chat_placeholder']}" onkeypress="if(event.key === 'Enter') window.app.sendChatMessage()">
+            <button class="chat-send" aria-label="OK" onclick="window.app.sendChatMessage()"><i class="fa-solid fa-paper-plane"></i></button>
         </div>
     </div>
 
@@ -50,17 +56,33 @@ def build_html_code(t, CSS_CODE, JS_CODE):
     <section id="view-login" class="view active-view">
         <div class="glass-panel text-center mt-2">
             <h1 class="fw-bold" style="font-family: var(--font-head); font-size:2.5rem;">J.O. AVENIR</h1>
+            <div class="badge bg-warning text-dark fs-6 mt-1">{t['chapter_now']}: {chapter_title}</div>
         </div>
         <div class="glass-panel mt-4">
             <h4 class="fw-bold">{t['create_athlete']}</h4>
+            <p class="small text-secondary mb-2">{t['choose_champ']}</p>
             <div class="avatar-grid" id="sprite-container"></div>
-            
+
+            <!-- AVATARES ESPECIALES CON CÓDIGO DEL PROFESOR -->
+            <div class="glass-panel" style="background:#fff8e1;">
+                <h6 class="fw-bold text-dark">{t['special_title']}</h6>
+                <p class="small text-secondary mb-2">{t['special_desc']}</p>
+                <div class="d-flex gap-2">
+                    <input type="text" id="special-code-input-login" class="solid-input mb-0" placeholder="{t['special_placeholder']}">
+                    <button class="btn btn-dark" style="border-radius:8px; font-weight:bold;" onclick="window.app.unlockSpecial('login')">{t['unlock_btn']}</button>
+                </div>
+                <div id="special-msg-login" class="small mt-2 fw-bold"></div>
+            </div>
+
+            <!-- ALUMNOS YA GUARDADOS EN ESTE DISPOSITIVO -->
+            <div id="existing-students" class="mb-3"></div>
+
             <!-- CONTENEDOR CON ALIAS (RGPD) -->
             <div class="d-flex gap-2 mb-3">
                 <input type="text" id="player-name" class="solid-input mb-0" placeholder="{t['name_label']}">
                 <button class="btn btn-dark" style="border-radius:10px;" onclick="window.app.generateAlias()">🎲 Alias</button>
             </div>
-            
+
             <!-- Selector de Habilidades Restaurado -->
             <div class="trait-selector" id="trait-container"></div>
             <button class="btn-glass mt-2" onclick="window.app.saveProfile()">{t['enter_stadium']}</button>
@@ -73,25 +95,27 @@ def build_html_code(t, CSS_CODE, JS_CODE):
             <div>
                 <h1 style="font-family: var(--font-head); font-weight: 900; font-size: 2rem; color: #222; margin:0;">J.O. AVENIR</h1>
                 <div class="badge bg-warning text-dark fs-6 mt-1"><i class="fa-solid fa-star"></i> <span class="xp-counter">0</span> XP</div>
+                <div class="badge bg-success text-white fs-6 mt-1">{chapter_title}</div>
             </div>
             <div class="mini-avatar" style="font-size: 2.2rem; color: var(--primary); background: white; padding: 15px; border-radius: 50%; box-shadow: 0 4px 10px rgba(0,0,0,0.1);"></div>
         </div>
 
-        <div class="glass-panel mb-4">
+        <div class="glass-panel mb-4" style="position:relative;">
+            <button id="golden-star" aria-label="{t['legend_unlocked']}" onclick="window.app.openLegend()">⭐</button>
             <h6 class="fw-bold"><i class="fa-solid fa-earth-americas text-primary"></i> {t['global_impact']}</h6>
             <div class="progress" style="height: 15px; border-radius: 10px; background:#fff;">
-                <div id="global-xp" class="progress-bar bg-success progress-bar-striped progress-bar-animated" style="width: 15%"></div>
+                <div id="global-xp" class="progress-bar fill-global bg-success progress-bar-striped progress-bar-animated" style="width: 0%"></div>
             </div>
-            <small class="text-secondary">{t['obj_comm']}</small>
+            <small class="text-secondary">{t['obj_comm']} · {t['global_note']}</small>
         </div>
 
         <div class="row g-3 mb-4">
-            <div class="col-6"><div class="home-btn" onclick="window.app.nav('profil')"><i class="fa-solid fa-user text-secondary mb-2 fs-1"></i><h6 class="fw-bold mb-0">{t['profil_btn']}</h6></div></div>
-            <div class="col-6"><div class="home-btn" style="background:#f0f4ff;" onclick="window.app.nav('missions')"><i class="fa-solid fa-route text-primary mb-2 fs-1"></i><h6 class="fw-bold mb-0">{t['missions_btn']}</h6></div></div>
-            <div class="col-6"><div class="home-btn" onclick="window.app.nav('games')"><i class="fa-solid fa-gamepad text-success mb-2 fs-1"></i><h6 class="fw-bold mb-0">{t['arcade_btn']}</h6></div></div>
-            <div class="col-6"><div class="home-btn" onclick="window.app.nav('map')"><i class="fa-solid fa-map-location-dot text-danger mb-2 fs-1"></i><h6 class="fw-bold mb-0">{t['map_btn']}</h6></div></div>
-            <div class="col-6"><div class="home-btn" onclick="window.app.nav('journal')"><i class="fa-solid fa-book-open text-info mb-2 fs-1"></i><h6 class="fw-bold mb-0">{t['journal_btn']}</h6></div></div>
-            <div class="col-6"><div class="home-btn" style="background:#fff3e0;" onclick="window.app.nav('oscars')"><i class="fa-solid fa-award text-warning mb-2 fs-1"></i><h6 class="fw-bold mb-0">{t['oscars_btn']}</h6></div></div>
+            <div class="col-6"><div class="home-btn" role="button" tabindex="0" aria-label="{t['profil_btn']}" onclick="window.app.nav('profil')"><i class="fa-solid fa-user text-secondary mb-2 fs-1"></i><h6 class="fw-bold mb-0">{t['profil_btn']}</h6></div></div>
+            <div class="col-6"><div class="home-btn" role="button" tabindex="0" aria-label="{t['missions_btn']}" style="background:#f0f4ff;" onclick="window.app.nav('missions')"><i class="fa-solid fa-route text-primary mb-2 fs-1"></i><h6 class="fw-bold mb-0">{t['missions_btn']}</h6></div></div>
+            <div class="col-6"><div class="home-btn" role="button" tabindex="0" aria-label="{t['arcade_btn']}" onclick="window.app.nav('games')"><i class="fa-solid fa-gamepad text-success mb-2 fs-1"></i><h6 class="fw-bold mb-0">{t['arcade_btn']}</h6></div></div>
+            <div class="col-6"><div class="home-btn" role="button" tabindex="0" aria-label="{t['map_btn']}" onclick="window.app.nav('map')"><i class="fa-solid fa-map-location-dot text-danger mb-2 fs-1"></i><h6 class="fw-bold mb-0">{t['map_btn']}</h6></div></div>
+            <div class="col-6"><div class="home-btn" role="button" tabindex="0" aria-label="{t['journal_btn']}" onclick="window.app.nav('journal')"><i class="fa-solid fa-book-open text-info mb-2 fs-1"></i><h6 class="fw-bold mb-0">{t['journal_btn']}</h6></div></div>
+            <div class="col-6"><div class="home-btn" role="button" tabindex="0" aria-label="{t['oscars_btn']}" style="background:#fff3e0;" onclick="window.app.nav('oscars')"><i class="fa-solid fa-award text-warning mb-2 fs-1"></i><h6 class="fw-bold mb-0">{t['oscars_btn']}</h6></div></div>
         </div>
     </section>
 
@@ -100,7 +124,7 @@ def build_html_code(t, CSS_CODE, JS_CODE):
         <div class="glass-panel mt-4">
             <h6 class="fw-bold"><i class="fa-solid fa-user text-info"></i> {t['personal_impact']}</h6>
             <div class="progress" style="height: 15px; border-radius: 10px; background:#fff;">
-                <div id="personal-xp" class="progress-bar bg-info progress-bar-striped progress-bar-animated" style="width: 0%"></div>
+                <div id="personal-xp" class="progress-bar fill-personal bg-info progress-bar-striped progress-bar-animated" style="width: 0%"></div>
             </div>
             <div class="medal-box mt-2">
                 <div id="m-bronze" class="medal"><i class="fa-solid fa-medal"></i></div>
@@ -118,13 +142,40 @@ def build_html_code(t, CSS_CODE, JS_CODE):
             </div>
             <div id="secret-msg" class="small mt-2 fw-bold"></div>
         </div>
+
+        <!-- AVATARES ESPECIALES (también desde el perfil) -->
+        <div class="glass-panel text-center" style="background:#fff8e1;">
+            <h6 class="fw-bold text-dark">{t['special_title']}</h6>
+            <p class="small text-secondary mb-2">{t['special_desc']}</p>
+            <div class="d-flex gap-2">
+                <input type="text" id="special-code-input-profil" class="solid-input mb-0" placeholder="{t['special_placeholder']}">
+                <button class="btn btn-dark" style="border-radius:8px; font-weight:bold;" onclick="window.app.unlockSpecial('profil')">{t['unlock_btn']}</button>
+            </div>
+            <div id="special-msg-profil" class="small mt-2 fw-bold"></div>
+        </div>
+
+        <!-- EXPORTAR / IMPORTAR PROGRESO, CAMBIAR DE ALUMNO, REINICIO -->
+        <div class="glass-panel">
+            <h6 class="fw-bold text-dark">{t['export_title']}</h6>
+            <p class="small text-secondary mb-2">{t['export_desc']}</p>
+            <button class="btn-glass" onclick="window.app.exportProgress()">{t['export_btn']}</button>
+            <textarea id="export-code" class="solid-textarea mt-2" rows="3" readonly placeholder="JOAVENIR1...."></textarea>
+            <button class="btn btn-dark w-100" onclick="window.app.copyProgress()">{t['copy_btn']}</button>
+            <div id="export-msg" class="small mt-2 fw-bold"></div>
+            <textarea id="import-code" class="solid-textarea mt-3" rows="3" placeholder="{t['import_placeholder']}"></textarea>
+            <button class="btn-glass" style="background:#28a745;" onclick="window.app.importProgress()">{t['import_btn']}</button>
+            <div id="import-msg" class="small mt-2 fw-bold"></div>
+            <button class="btn btn-outline w-100 mt-3" onclick="window.app.changeStudent()">{t['change_student']}</button>
+            <button class="btn btn-danger w-100 mt-2" onclick="window.app.resetCurrentStudent()">{t['reset_student']}</button>
+        </div>
     </section>
 
     <!-- SECCIÓN RUTA DE MISIONES CON EL BOTÓN DEL TEMPORIZADOR -->
     <section id="view-missions" class="view">
-        <div class="text-center mb-3">
-            <!-- El profesor decide los minutos en la pestaña admin de python y se inyectan aquí -->
-            <button id="start-timer-btn" class="btn btn-danger fw-bold" style="border-radius:20px; box-shadow: 0 4px 10px rgba(220,53,69,0.3);" onclick="window.app.startTimer()">▶️ Lancer Chrono ({st.session_state.timer_min} min)</button>
+        <div class="text-center mb-3 timer-controls">
+            <button id="start-timer-btn" class="btn btn-danger fw-bold" style="border-radius:20px; box-shadow: 0 4px 10px rgba(220,53,69,0.3);" onclick="window.app.startTimer()">{t['timer_start']} ({timer_min} min)</button>
+            <button id="pause-timer-btn" class="btn btn-warning fw-bold" style="border-radius:20px; display:none;" onclick="window.app.toggleTimerPause()">{t['timer_pause']}</button>
+            <button id="reset-timer-btn" class="btn btn-outline fw-bold" style="border-radius:20px; display:none;" onclick="window.app.resetTimer()">{t['timer_reset']}</button>
         </div>
         <div id="path-container" class="path-container"></div>
     </section>
@@ -132,31 +183,31 @@ def build_html_code(t, CSS_CODE, JS_CODE):
     <!-- SECCIÓN ARCADE (CON FEEDBACK) -->
     <section id="view-games" class="view">
         <div id="game-menu" class="row g-2">
-            <div class="col-6"><div class="glass-panel p-3 mb-2 text-center" onclick="window.app.startGame('num')" style="cursor:pointer;"><i class="fa-solid fa-calculator fa-2x text-primary mb-2"></i><br><h6 class="mb-0 fw-bold small">NOMBRES</h6></div></div>
-            <div class="col-6"><div class="glass-panel p-3 mb-2 text-center" onclick="window.app.startGame('fut')" style="cursor:pointer;"><i class="fa-solid fa-rocket fa-2x text-warning mb-2"></i><br><h6 class="mb-0 fw-bold small">FUTUR</h6></div></div>
-            <div class="col-6"><div class="glass-panel p-3 mb-2 text-center" onclick="window.app.startGame('part')" style="cursor:pointer;"><i class="fa-solid fa-pizza-slice fa-2x text-danger mb-2"></i><br><h6 class="mb-0 fw-bold small">PARTITIFS</h6></div></div>
-            <div class="col-6"><div class="glass-panel p-3 mb-2 text-center" onclick="window.app.startGame('sport')" style="cursor:pointer;"><i class="fa-solid fa-person-running fa-2x text-success mb-2"></i><br><h6 class="mb-0 fw-bold small">SPORT</h6></div></div>
-            <div class="col-6"><div class="glass-panel p-3 mb-2 text-center" onclick="window.app.startGame('imp')" style="cursor:pointer;"><i class="fa-solid fa-bullhorn fa-2x text-info mb-2"></i><br><h6 class="mb-0 fw-bold small">IMPÉRATIF</h6></div></div>
-            <div class="col-6"><div class="glass-panel p-3 mb-2 text-center" onclick="window.app.startGame('odd')" style="cursor:pointer;"><i class="fa-solid fa-earth-europe fa-2x text-primary mb-2"></i><br><h6 class="mb-0 fw-bold small">QUIZ ODD</h6></div></div>
-            <div class="col-6"><div class="glass-panel p-3 mb-2 text-center" onclick="window.app.startGame('bio')" style="cursor:pointer;"><i class="fa-solid fa-leaf fa-2x text-success mb-2"></i><br><h6 class="mb-0 fw-bold small">SVT</h6></div></div>
-            <div class="col-6"><div class="glass-panel p-3 mb-2 text-center" onclick="window.app.startGame('geo')" style="cursor:pointer;"><i class="fa-solid fa-globe fa-2x text-info mb-2"></i><br><h6 class="mb-0 fw-bold small">GÉO</h6></div></div>
-            <div class="col-6"><div class="glass-panel p-3 mb-2 text-center" onclick="window.app.startGame('math')" style="cursor:pointer;"><i class="fa-solid fa-square-root-variable fa-2x text-secondary mb-2"></i><br><h6 class="mb-0 fw-bold small">MATHS</h6></div></div>
-            <div class="col-6"><div class="glass-panel p-3 mb-2 text-center" onclick="window.app.startGame('fra')" style="cursor:pointer;"><i class="fa-solid fa-comment-dots fa-2x text-danger mb-2"></i><br><h6 class="mb-0 fw-bold small">FRANÇAIS</h6></div></div>
+            <div class="col-6"><div class="glass-panel p-3 mb-2 text-center" role="button" tabindex="0" onclick="window.app.startGame('num')" style="cursor:pointer;"><i class="fa-solid fa-calculator fa-2x text-primary mb-2"></i><br><h6 class="mb-0 fw-bold small">NOMBRES</h6></div></div>
+            <div class="col-6"><div class="glass-panel p-3 mb-2 text-center" role="button" tabindex="0" onclick="window.app.startGame('fut')" style="cursor:pointer;"><i class="fa-solid fa-rocket fa-2x text-warning mb-2"></i><br><h6 class="mb-0 fw-bold small">FUTUR</h6></div></div>
+            <div class="col-6"><div class="glass-panel p-3 mb-2 text-center" role="button" tabindex="0" onclick="window.app.startGame('part')" style="cursor:pointer;"><i class="fa-solid fa-pizza-slice fa-2x text-danger mb-2"></i><br><h6 class="mb-0 fw-bold small">PARTITIFS</h6></div></div>
+            <div class="col-6"><div class="glass-panel p-3 mb-2 text-center" role="button" tabindex="0" onclick="window.app.startGame('sport')" style="cursor:pointer;"><i class="fa-solid fa-person-running fa-2x text-success mb-2"></i><br><h6 class="mb-0 fw-bold small">SPORT</h6></div></div>
+            <div class="col-6"><div class="glass-panel p-3 mb-2 text-center" role="button" tabindex="0" onclick="window.app.startGame('imp')" style="cursor:pointer;"><i class="fa-solid fa-bullhorn fa-2x text-info mb-2"></i><br><h6 class="mb-0 fw-bold small">IMPÉRATIF</h6></div></div>
+            <div class="col-6"><div class="glass-panel p-3 mb-2 text-center" role="button" tabindex="0" onclick="window.app.startGame('odd')" style="cursor:pointer;"><i class="fa-solid fa-earth-europe fa-2x text-primary mb-2"></i><br><h6 class="mb-0 fw-bold small">QUIZ ODD</h6></div></div>
+            <div class="col-6"><div class="glass-panel p-3 mb-2 text-center" role="button" tabindex="0" onclick="window.app.startGame('bio')" style="cursor:pointer;"><i class="fa-solid fa-leaf fa-2x text-success mb-2"></i><br><h6 class="mb-0 fw-bold small">SVT</h6></div></div>
+            <div class="col-6"><div class="glass-panel p-3 mb-2 text-center" role="button" tabindex="0" onclick="window.app.startGame('geo')" style="cursor:pointer;"><i class="fa-solid fa-globe fa-2x text-info mb-2"></i><br><h6 class="mb-0 fw-bold small">GÉO</h6></div></div>
+            <div class="col-6"><div class="glass-panel p-3 mb-2 text-center" role="button" tabindex="0" onclick="window.app.startGame('math')" style="cursor:pointer;"><i class="fa-solid fa-square-root-variable fa-2x text-secondary mb-2"></i><br><h6 class="mb-0 fw-bold small">MATHS</h6></div></div>
+            <div class="col-6"><div class="glass-panel p-3 mb-2 text-center" role="button" tabindex="0" onclick="window.app.startGame('fra')" style="cursor:pointer;"><i class="fa-solid fa-comment-dots fa-2x text-danger mb-2"></i><br><h6 class="mb-0 fw-bold small">FRANÇAIS</h6></div></div>
         </div>
-        
+
         <div id="game-interface" style="display:none;">
             <div class="glass-panel">
                 <div class="d-flex justify-content-center align-items-center mb-3">
                     <h5 id="game-question" class="fw-bold mb-0 text-center">...</h5>
-                    <button class="tts-btn" onclick="window.app.speakQuestion()" style="background:none; border:none; font-size:1.5rem; margin-left:10px;">🔊</button>
+                    <button class="speak-btn" aria-label="{t['speak_label']}" onclick="window.app.speakQuestion()" style="margin-left:10px;">🔊</button>
                 </div>
                 <div id="game-options"></div>
-                
+
                 <!-- CAJA DE FEEDBACK -->
                 <div id="game-feedback" class="feedback-box">
                     <span id="feedback-text"></span>
                 </div>
-                
+
                 <button id="btn-next-question" class="btn-glass mt-3" style="display:none;" onclick="window.app.nextQuestion()">{t['next']}</button>
             </div>
             <button onclick="window.app.exitGame()" class="btn btn-outline w-100">{t['quit']}</button>
@@ -167,16 +218,17 @@ def build_html_code(t, CSS_CODE, JS_CODE):
     <section id="view-map" class="view">
         <div class="glass-panel">
             <h4 class="fw-bold text-center">{t['campus_map']}</h4>
+            <p class="small text-secondary text-center">{t['map_hint']}</p>
             <div class="map-container mt-3">
-                 <iframe class="map-frame" src="https://maps.google.com/maps?q=38.9763185,-3.9443803&t=k&z=19&ie=UTF8&iwloc=&output=embed" frameborder="0"></iframe>
-                 <div class="map-overlay" ondrop="window.app.drop(event)" ondragover="window.app.allowDrop(event)">
-                    <div id="pin1" class="map-pin pin-pulse" draggable="true" ondragstart="window.app.drag(event)" style="top: 10%; left: 10%; background:#FFD93D;">🚀</div>
-                    <div id="pin2" class="map-pin" draggable="true" ondragstart="window.app.drag(event)" style="top: 10%; left: 30%; background:#FF6B6B;">🏁</div>
-                    <div id="pin3" class="map-pin" draggable="true" ondragstart="window.app.drag(event)" style="top: 10%; left: 50%; background:#4D79FF;">🍎</div>
-                    <div id="pin4" class="map-pin" draggable="true" ondragstart="window.app.drag(event)" style="top: 10%; left: 70%; background:#28a745;">♻️</div>
-                    <div id="pin5" class="map-pin" draggable="true" ondragstart="window.app.drag(event)" style="top: 30%; left: 10%; background:#17a2b8;">💧</div>
-                    <div id="pin6" class="map-pin" draggable="true" ondragstart="window.app.drag(event)" style="top: 30%; left: 30%; background:#e83e8c;">🏥</div>
-                </div>
+                 <iframe class="map-frame" title="{t['campus_map']}" src="https://maps.google.com/maps?q=38.9763185,-3.9443803&t=k&z=19&ie=UTF8&iwloc=&output=embed" frameborder="0"></iframe>
+                 <div class="map-overlay" id="map-overlay">
+                    <div id="pin1" class="map-pin pin-pulse" role="button" tabindex="0" aria-label="{t['p_start']}" style="top: 10%; left: 10%; background:#FFD93D;">🚀</div>
+                    <div id="pin2" class="map-pin" role="button" tabindex="0" aria-label="{t['p_end']}" style="top: 10%; left: 30%; background:#FF6B6B;">🏁</div>
+                    <div id="pin3" class="map-pin" role="button" tabindex="0" aria-label="{t['p_food']}" style="top: 10%; left: 50%; background:#4D79FF;">🍎</div>
+                    <div id="pin4" class="map-pin" role="button" tabindex="0" aria-label="{t['p_recyc']}" style="top: 10%; left: 70%; background:#28a745;">♻️</div>
+                    <div id="pin5" class="map-pin" role="button" tabindex="0" aria-label="{t['p_water']}" style="top: 30%; left: 10%; background:#17a2b8;">💧</div>
+                    <div id="pin6" class="map-pin" role="button" tabindex="0" aria-label="{t['p_med']}" style="top: 30%; left: 30%; background:#e83e8c;">🏥</div>
+                 </div>
             </div>
             <div class="glass-panel mt-3">
                 <h6 class="text-dark mb-2 fw-bold" style="font-size: 0.85rem;"><i class="fa-solid fa-hand-pointer text-primary"></i> {t['legend']}</h6>
@@ -194,15 +246,15 @@ def build_html_code(t, CSS_CODE, JS_CODE):
         <div class="glass-panel">
             <label class="small text-secondary mb-2">{t['mood']}</label>
             <div class="d-flex justify-content-between mb-3">
-                <div class="mood-btn" onclick="window.app.selectMood(this, '🤩')">🤩</div>
-                <div class="mood-btn" onclick="window.app.selectMood(this, '🙂')">🙂</div>
-                <div class="mood-btn" onclick="window.app.selectMood(this, '😐')">😐</div>
-                <div class="mood-btn" onclick="window.app.selectMood(this, '🥱')">🥱</div>
+                <div class="mood-btn" role="button" tabindex="0" aria-label="🤩" onclick="window.app.selectMood(this, '🤩')">🤩</div>
+                <div class="mood-btn" role="button" tabindex="0" aria-label="🙂" onclick="window.app.selectMood(this, '🙂')">🙂</div>
+                <div class="mood-btn" role="button" tabindex="0" aria-label="😐" onclick="window.app.selectMood(this, '😐')">😐</div>
+                <div class="mood-btn" role="button" tabindex="0" aria-label="🥱" onclick="window.app.selectMood(this, '🥱')">🥱</div>
             </div>
             <input type="hidden" id="selected-mood">
             <textarea id="journal-text" class="solid-textarea mt-2" rows="2" placeholder="{t['reflection']}"></textarea>
             <button onclick="window.app.saveJournal()" class="btn-glass mt-2">{t['post']}</button>
-            <button onclick="window.app.downloadPortfolio()" class="btn-glass mt-2" style="background:#28a745;"><i class="fa-solid fa-file-pdf"></i> Télécharger Portfolio (PDF)</button>
+            <button onclick="window.app.downloadPortfolio()" class="btn-glass mt-2" style="background:#28a745;"><i class="fa-solid fa-file-pdf"></i> {t['portfolio_btn']}</button>
         </div>
         <div id="journal-feed" class="mt-4"></div>
     </section>
@@ -215,33 +267,40 @@ def build_html_code(t, CSS_CODE, JS_CODE):
 
     <!-- DOCK MENÚ INFERIOR (NAVEGACIÓN NATIVA) -->
     <div id="app-dock" class="dock-nav" style="display:none;">
-        <div id="dock-home" class="dock-item" onclick="window.app.nav('home')">
-            <i class="fa-solid fa-house"></i><span>ACCUEIL</span>
+        <div id="dock-home" class="dock-item" role="button" tabindex="0" aria-label="{t['home_btn']}" onclick="window.app.nav('home')">
+            <i class="fa-solid fa-house"></i><span>{t['home_btn']}</span>
         </div>
-        <div id="dock-missions" class="dock-item" onclick="window.app.nav('missions')">
-            <i class="fa-solid fa-route"></i><span>MISSIONS</span>
+        <div id="dock-missions" class="dock-item" role="button" tabindex="0" aria-label="{t['missions_btn']}" onclick="window.app.nav('missions')">
+            <i class="fa-solid fa-route"></i><span>{t['missions_btn']}</span>
         </div>
-        <div id="dock-games" class="dock-item" onclick="window.app.nav('games')">
-            <i class="fa-solid fa-gamepad"></i><span>ARCADE</span>
+        <div id="dock-games" class="dock-item" role="button" tabindex="0" aria-label="{t['arcade_btn']}" onclick="window.app.nav('games')">
+            <i class="fa-solid fa-gamepad"></i><span>{t['arcade_btn']}</span>
         </div>
-        <div id="dock-profil" class="dock-item" onclick="window.app.nav('profil')">
-            <i class="fa-solid fa-user"></i><span>PROFIL</span>
+        <div id="dock-profil" class="dock-item" role="button" tabindex="0" aria-label="{t['profil_btn']}" onclick="window.app.nav('profil')">
+            <i class="fa-solid fa-user"></i><span>{t['profil_btn']}</span>
         </div>
     </div>
 
-    <!-- MODAL MISIONES -->
+    <!-- MODAL MISIONES: qué hay que hacer, paso a paso -->
     <div id="customModal" class="custom-modal">
-        <div class="glass-panel" style="width: 90%; max-width: 400px; text-align: center;">
-            <h4 id="modal-title" class="fw-bold mb-2">...</h4>
-            <div class="badge bg-warning text-dark mb-2" id="modal-odd">ODD</div>
-            <p id="modal-desc" class="text-secondary small mb-4">...</p>
+        <div class="glass-panel" style="width: 90%; max-width: 440px; max-height: 90vh; overflow-y: auto;">
+            <div class="d-flex justify-content-center align-items-center mb-2">
+                <h4 id="modal-title" class="fw-bold mb-0">...</h4>
+                <button class="speak-btn" aria-label="{t['speak_label']}" onclick="window.app.speakMission()" style="margin-left:10px;">🔊</button>
+            </div>
+            <div class="text-center"><span class="badge bg-warning text-dark mb-2" id="modal-odd">ODD</span></div>
+            <p id="modal-desc" class="text-dark fw-bold mb-2">...</p>
+            <h6 class="fw-bold">{t['what_to_do']}</h6>
+            <ol id="modal-steps" class="mission-steps"></ol>
+            <p class="small text-secondary">{t['how_validate']}</p>
+            <div id="modal-done" class="small fw-bold mb-2" style="color:#28a745; display:none;">{t['mission_done']}</div>
             <input type="text" id="user-input" class="solid-input text-uppercase" placeholder="CODE">
-            <button onclick="window.app.validate()" class="btn-glass mb-2">{t['validate']}</button>
-            <button onclick="window.app.closeModal()" class="btn btn-outline">{t['close']}</button>
-            <div id="feedback-msg" class="mt-3 small fw-bold"></div>
+            <button id="modal-validate-btn" onclick="window.app.validate()" class="btn-glass mb-2">{t['validate']}</button>
+            <button onclick="window.app.closeModal()" class="btn btn-outline w-100">{t['close']}</button>
+            <div id="feedback-msg" class="mt-3 small fw-bold text-center"></div>
         </div>
     </div>
-    
+
     <!-- MODAL FINAL (ESTRELLA DORADA) -->
     <div id="ultimateModal" class="custom-modal">
         <div class="glass-panel" style="width: 90%; max-width: 400px; text-align: center; border: 4px solid #FFD700;">

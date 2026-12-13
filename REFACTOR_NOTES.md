@@ -113,3 +113,12 @@ esta rama:
     antiguas (`fpdf`, `streamlit-audiorec`), el TTS y el micrófono dependen
     de servicios externos y permisos del navegador, y la app se muestra con
     una altura fija de 900px que puede no encajar en todas las pantallas.
+
+
+## Actualización 13-12-2026: mejoras aplicadas
+
+Las 14 mejoras de arriba ya están aplicadas, junto con avatares nuevos
+y especiales con código del profesor, voz en preguntas/respuestas/
+misiones en el idioma elegido y misiones con instrucciones paso a
+paso. Detalle completo, límites y configuración del secreto del
+profesor en `MEJORAS.md`.

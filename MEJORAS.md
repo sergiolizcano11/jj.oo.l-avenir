@@ -1,0 +1,109 @@
+# Mejoras aplicadas — J.O. De l'Avenir
+
+Aplicadas el 13 de diciembre de 2026 sobre la rama
+`refactor/modular-jjoo-avenir`, a petición de Sergio: todo lo apuntado
+en `REFACTOR_NOTES.md` más avatares nuevos y especiales, voz en
+preguntas/respuestas/misiones y misiones con instrucciones claras.
+`main` sigue intacta. Ningún código (misión, secreto o avatar
+especial) aparece en claro en este repositorio: solo hashes SHA-256.
+Los códigos en claro los tiene el profesor fuera del repo.
+
+## Lo nuevo que pidió Sergio
+
+- **Más avatares**: 25 normales para elegir (iconos y emojis) en vez de 5.
+- **Avatares especiales con código del profesor**: 6 avatares bloqueados
+  (🦊 🐉 🦉 🐬 🦁 🚀) con candado. Solo se desbloquean escribiendo su
+  código en la caja «Avatares especiales» (pantalla inicial o perfil);
+  cada código desbloquea su avatar y queda guardado en el progreso de
+  ese alumno. La comprobación usa SHA-256 (`crypto.subtle`, con
+  implementación síncrona de reserva).
+- **Voz en el idioma elegido**: botón 🔊 en cada pregunta del arcade, en
+  **cada respuesta**, en la tarjeta de cada misión y en su ventana.
+  Habla en fr-FR / es-ES / en-GB según el idioma elegido (antes siempre
+  en francés). Pulsar el altavoz no selecciona la respuesta.
+- **Misiones con instrucciones**: cada tarjeta y cada ventana muestran
+  el objetivo, el ODS y los pasos de qué hay que hacer, además de cómo
+  validar (pedir el código al profesor al terminar).
+
+## Los 14 puntos de REFACTOR_NOTES.md
+
+1. **Misiones validables**: cada misión tiene código (hash) y ODS
+   definidos (1, 10, 13, 16, 2 y 11). Los datos guardados antiguos sin
+   código/ODS/descripción se migran conservando lo completado.
+2. **Pantallas que se pintan al entrar**: nominados, diario y misiones
+   se renderizan al navegar; la barra de impacto usa el elemento
+   correcto; la estrella dorada existe y abre la ventana de leyenda,
+   que también se abre sola al completar todas las misiones o llegar
+   a 1000 XP (una vez por alumno).
+3. **Capítulo y temporizador compartidos**: estado en servidor con
+   `st.cache_resource` (`core/class_state.py`). El profesor lo cambia
+   y los alumnos lo ven al recargar/interactuar. **Límite**: vale para
+   la misma instancia de Streamlit Cloud; si la instancia se reinicia,
+   vuelve a capítulo 1 / 45 min. No es una base de datos.
+4. **Progreso por alumno**: guardado separado por nombre normalizado en
+   el navegador, con chips para entrar como un alumno ya guardado,
+   cambiar de alumno sin borrar a los demás y exportar/importar el
+   progreso con un código copiable (`JOAVENIR1.…`) para moverlo de
+   dispositivo. La barra «global» se etiqueta honestamente como
+   personal; el impacto de clase se calcula reuniendo exportaciones.
+5. **Analíticas honestas**: los datos de ejemplo se etiquetan como
+   EJEMPLO en pantalla, PDF y Excel. El profesor puede pegar (o subir
+   en .txt) los códigos de progreso exportados por los alumnos y
+   generar tabla, gráfica, Excel y PDF con **datos reales**.
+6. **Seguridad**: contraseña del profesor desde `st.secrets`
+   (`prof_password`); si no está configurada se usa la de por defecto
+   y la zona profesor avisa de ello (sin mostrarla). Códigos secretos
+   hasheados (antes base64) y texto del alumno escapado en diario y
+   chat (sin `innerHTML` sin escapar).
+7. **Arcade**: opciones mezcladas (la correcta ya no es siempre la
+   primera) y XP solo la primera vez que se acierta cada pregunta;
+   repetir avisa y no da más XP.
+8. **Idiomas completos**: dock, portfolio, temporizador, chat y título
+   de capítulo siguen el idioma elegido, y se añade **inglés** como
+   tercer idioma de interfaz (todas las claves traducidas).
+9. **Dependencias**: fuera Lottie «latest» (ni siquiera se usaba);
+   html2pdf fijado; fondo con degradado de reserva si la foto falla;
+   utilidades CSS mínimas si Bootstrap no carga. **Plan sin internet
+   para el tribunal**: la app en Streamlit Cloud necesita internet;
+   llevar capturas/vídeo de la app funcionando y, si se quiere demo
+   en directo, conexión del móvil como respaldo. El mapa de Google y
+   las fuentes también necesitan conexión (sin ella, la app sigue
+   usable con el degradado y las fuentes del sistema).
+10. **Accesibilidad**: zoom permitido en móvil, elementos pulsables con
+    `role=button`, `tabindex`, Enter/Espacio y `aria-label`, foco
+    visible y voz en el idioma elegido.
+11. **PDF robustos**: nombres con acentos, eñes o emojis ya no rompen
+    la descarga (transliteración a latin-1); errores visibles en la UI
+    y aviso discreto en pantalla si algo falla en el navegador (antes
+    se silenciaban).
+12. **Mapa y temporizador**: pines arrastrables con Pointer Events
+    (dedo y ratón, también flechas del teclado) con posiciones
+    guardadas por alumno; temporizador con pausa, seguir y reiniciar.
+13. **Perfil**: nombre recortado, cambiar de alumno en el mismo
+    dispositivo y reinicio solo del alumno actual con confirmación.
+14. **Versiones y tamaño**: `fpdf` → `fpdf2` (código compatible con
+    ambos), pins aflojados, `qrcode` retirado (no se usaba),
+    micrófono opcional si la librería falla y altura de la app
+    ampliada a 1050px con scroll interno.
+
+## Configurar la contraseña del profesor en Streamlit
+
+1. En Streamlit Cloud, abre la app → menú ⋮ → **Settings** → **Secrets**.
+2. Añade una línea: `prof_password = "la-contraseña-que-quieras"`
+3. Guarda y reinicia la app. Desde entonces solo vale esa contraseña
+   y desaparece el aviso de contraseña por defecto.
+
+## Límites honestos que quedan
+
+- El progreso vive en el navegador de cada alumno (con exportación
+  manual para moverlo o entregarlo al profesor); no hay cuentas ni
+  base de datos, así que borrar datos del navegador lo pierde si no
+  se exportó antes.
+- Capítulo/temporizador compartidos solo dentro de la misma instancia
+  de Streamlit Cloud (ver punto 3).
+- Los códigos se comprueban en el navegador con hashes: un alumno muy
+  espabilado con acceso al código podría intentar fuerza bruta fuera
+  de la app; para un uso en clase es suficiente, y los códigos se
+  pueden cambiar regenerando sus hashes.
+- Sin internet no hay Streamlit Cloud, mapa ni fuentes externas
+  (ver plan en el punto 9).

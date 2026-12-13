@@ -4,8 +4,14 @@ import pandas as pd
 import streamlit as st
 import streamlit.components.v1 as components
 from gtts import gTTS
-from st_audiorec import st_audiorec
 
+try:
+    from st_audiorec import st_audiorec
+except Exception:  # micrófono opcional: la app sigue sin él
+    st_audiorec = None
+
+from core.class_state import get_class_state, set_chapter, set_timer_min
+from core.progress import parse_progress_codes
 from core.reports import (
     generate_analytics_report,
     generate_diploma,
@@ -15,93 +21,171 @@ from core.reports import (
 )
 from data.translations import get_tts_lang, translations
 
+# Contraseña por defecto SOLO si no hay secreto configurado en Streamlit.
+# Para cambiarla: Streamlit Cloud -> Settings -> Secrets -> prof_password = "..."
+_DEFAULT_PASSWORD = "prof123"
+
+
+def _configured_password():
+    try:
+        value = st.secrets.get("prof_password")
+    except Exception:
+        value = None
+    return str(value) if value else None
+
+
 # ==========================================================
 # 3. BARRA LATERAL DEL PROFESOR Y ANALÍTICAS
 # ==========================================================
 def render_sidebar():
+    class_state = get_class_state()
     with st.sidebar:
-        st.selectbox("🌐 Langue / Idioma", ["Français", "Español"], key='lang')
+        st.selectbox("🌐 Langue / Idioma / Language",
+                     ["Français", "Español", "English"], key='lang')
         t = translations.get(st.session_state.lang, translations['Français'])
-    
+
         st.title(t['tools'])
-    
+
         with st.expander(t.get('tts', "Lecteur")):
             text_to_speak = st.text_input("", "Allez!")
-            if st.button("🔊" if 'listen' not in t else t['listen']):
+            if st.button(t.get('listen', "🔊")):
                 try:
                     tts = gTTS(text=text_to_speak, lang=get_tts_lang(st.session_state.lang))
                     audio_bytes = io.BytesIO()
                     tts.write_to_fp(audio_bytes)
                     st.audio(audio_bytes, format='audio/mp3')
                 except Exception as e:
-                    st.error("Erreur TTS")
+                    st.error(f"{t['tts_error']}{e}")
 
         with st.expander(t.get('mic', "Micro")):
-            wav_audio_data = st_audiorec()
-            if wav_audio_data is not None:
-                st.audio(wav_audio_data, format='audio/wav')
+            if st_audiorec is None:
+                st.info(t['mic_unavailable'])
+            else:
+                wav_audio_data = st_audiorec()
+                if wav_audio_data is not None:
+                    st.audio(wav_audio_data, format='audio/wav')
 
         st.divider()
-    
+
         st.markdown(f"### {t.get('card', 'Carte')}")
         player_name = st.text_input(t.get('name', 'Nom'), "Athlète")
         player_trait = st.selectbox(t.get('trait', 'Atout'), t.get('traits', []))
-    
+
         col_pdf1, col_pdf2 = st.columns(2)
         with col_pdf1:
             if st.button("🎒 Card"):
                 try:
                     pdf_data = create_player_card(player_name, player_trait)
                     st.download_button("📥 PDF", pdf_data, file_name="carte.pdf", mime="application/pdf")
-                except: st.error("Erreur")
+                except Exception as e:
+                    st.error(f"{t['pdf_error']}{e}")
         with col_pdf2:
             if st.button("🎓 Diplôme"):
                 try:
                     diploma_data = generate_diploma(player_name)
                     st.download_button("📥 PDF", diploma_data, file_name="diplome.pdf", mime="application/pdf")
-                except: st.error("Erreur")
+                except Exception as e:
+                    st.error(f"{t['pdf_error']}{e}")
 
         st.divider()
-    
+
         st.markdown(f"### {t.get('admin', 'Admin')}")
         password = st.text_input(t.get('pass', 'Mot de passe'), type="password")
-    
-        if password == "prof123": 
-            st.success("Admin Connecté")
-        
-            # CONTROLES DEL PROFESOR
-            col1, col2, col3 = st.columns([1,2,1])
-            if col1.button("⏪"): st.session_state.chapter = max(1, st.session_state.chapter - 1)
-            col2.markdown(f"<div style='text-align:center;'>{st.session_state.chapter}</div>", unsafe_allow_html=True)
-            if col3.button("⏩"): st.session_state.chapter = min(6, st.session_state.chapter + 1)
-        
-            # TEMPORIZADOR MODIFICABLE PARA EL ESCAPE ROOM
+        configured = _configured_password()
+        expected = configured if configured else _DEFAULT_PASSWORD
+
+        if password and password == expected:
+            st.success(t['admin_connected'])
+            if configured:
+                st.caption(t['prof_secret_ok'])
+            else:
+                st.warning(t['prof_default_warn'])
+            st.caption(t['class_state_note'])
+
+            # CONTROLES DEL PROFESOR (compartidos con toda la clase)
+            col1, col2, col3 = st.columns([1, 2, 1])
+            if col1.button("⏪"):
+                st.session_state.chapter = set_chapter(class_state["chapter"] - 1)
+            col2.markdown(
+                f"<div style='text-align:center;'>{class_state['chapter']} · "
+                f"{t['chap_titles'][class_state['chapter']]}</div>",
+                unsafe_allow_html=True)
+            if col3.button("⏩"):
+                st.session_state.chapter = set_chapter(class_state["chapter"] + 1)
+
+            # TEMPORIZADOR COMPARTIDO PARA EL ESCAPE ROOM
             st.markdown("---")
             st.markdown("**⏱️ Timer Escape Room**")
-            st.session_state.timer_min = st.number_input("Minutes", 1, 120, st.session_state.timer_min)
-        
-            st.download_button("📥 Rapport Excel", data=generate_excel(get_mock_data()), file_name="rapport.xlsx", use_container_width=True)
-        
+            timer_val = st.number_input(t['timer_label'], 1, 120,
+                                        int(class_state["timer_min"]))
+            if int(timer_val) != int(class_state["timer_min"]):
+                st.session_state.timer_min = set_timer_min(timer_val)
+
+            # --- Analíticas: ejemplo etiquetado + datos reales importados ---
             st.markdown("---")
             st.markdown(f"**{t['analytics_title']}**")
+            st.warning(t['analytics_example'])
             analytics_data = pd.DataFrame({
                 'Catégorie': ['Futur', 'Partitifs', 'Maths', 'Bio', 'Géo'],
                 'Erreurs (%)': [68, 45, 30, 15, 10]
             }).set_index('Catégorie')
             st.bar_chart(analytics_data)
-        
+            st.download_button(t['excel_example'],
+                               data=generate_excel(get_mock_data(), sheet_name='EJEMPLO'),
+                               file_name="rapport_exemple.xlsx", use_container_width=True)
             try:
-                analytics_pdf = generate_analytics_report()
-                st.download_button("📊 Télécharger Rapport PDF", analytics_pdf, file_name="learning_analytics.pdf", mime="application/pdf", use_container_width=True)
-            except: pass
+                st.download_button(t['report_example'], generate_analytics_report(),
+                                   file_name="learning_analytics_exemple.pdf",
+                                   mime="application/pdf", use_container_width=True)
+            except Exception as e:
+                st.error(f"{t['pdf_error']}{e}")
 
             st.markdown("---")
-            if st.button("🗑️ Réinitialiser / Borrar Todo", type="primary", use_container_width=True):
-                st.warning("⚠️ Action irréversible.")
+            st.markdown(f"**{t['import_progress_title']}**")
+            st.caption(t['import_progress_desc'])
+            pasted = st.text_area("JOAVENIR1....", height=120, key='progress_codes')
+            uploaded = st.file_uploader(".txt", type=["txt"], key='progress_file')
+            if st.button(t['import_progress_btn'], use_container_width=True):
+                text = pasted or ""
+                if uploaded is not None:
+                    try:
+                        text += "\n" + uploaded.getvalue().decode("utf-8", "ignore")
+                    except Exception as e:
+                        st.error(str(e))
+                rows, errors = parse_progress_codes(text)
+                for err in errors:
+                    st.error(err)
+                st.session_state.real_progress_rows = rows
+
+            rows = st.session_state.get('real_progress_rows') or []
+            if rows:
+                st.success(t['analytics_real'])
+                st.write(f"{t['students_imported']}{len(rows)}")
+                real_df = pd.DataFrame(rows)
+                st.dataframe(real_df, use_container_width=True)
+                st.bar_chart(real_df.set_index('Alumno')['XP'])
+                st.download_button(t['excel_real'],
+                                   data=generate_excel(real_df, sheet_name='Datos reales'),
+                                   file_name="rapport_reel.xlsx", use_container_width=True)
+                try:
+                    st.download_button(t['report_real'], generate_analytics_report(rows),
+                                       file_name="learning_analytics_reel.pdf",
+                                       mime="application/pdf", use_container_width=True)
+                except Exception as e:
+                    st.error(f"{t['pdf_error']}{e}")
+
+            st.markdown("---")
+            confirm_reset = st.checkbox("⚠️ " + t['reset_all'])
+            if st.button(t['reset_all'], type="primary", use_container_width=True,
+                         disabled=not confirm_reset):
                 components.html("""
                 <script>
                     try {
-                        localStorage.removeItem('jo_avenir_2026');
+                        ['jo_avenir_2026', 'jo_avenir_2026_backup',
+                         'jo_avenir_2026_students_v2', 'jo_avenir_2026_current',
+                         'jo_avenir_zen', 'jo_avenir_dua'].forEach(function(k) {
+                            localStorage.removeItem(k);
+                        });
                         window.parent.location.reload();
                     } catch(e) { console.error("Error al resetear:", e); }
                 </script>
