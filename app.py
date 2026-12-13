@@ -2,7 +2,9 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 from core.class_state import get_class_state
+from data.firebase_config import APP_VERSION, FIREBASE_CONFIG
 from data.translations import get_html_lang, get_speech_lang, translations
+from ui.firebase import build_firebase_js
 from ui.scripts import build_js_code
 from ui.sidebar import render_sidebar
 from ui.styles import CSS_CODE
@@ -53,6 +55,7 @@ HTML_CODE = build_html_code(
     lang_code=get_html_lang(st.session_state.lang),
     chapter_title=dynamic_title,
     timer_min=st.session_state.timer_min,
+    firebase_js=build_firebase_js(FIREBASE_CONFIG, APP_VERSION),
 )
 
 # Altura más adaptable que los 900px fijos de antes (Streamlit exige

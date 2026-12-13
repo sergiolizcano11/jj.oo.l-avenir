@@ -7,7 +7,10 @@ en qué zona de la app ocurrió el fallo sin pedirle datos personales.
 
 El registro completo (código, zona, fecha y mensaje técnico breve, sin
 datos personales; últimos 50) queda guardado en el navegador y se puede
-ver, copiar o borrar en **Perfil → Registro de errores**. La zona del
+ver, copiar o borrar en **Perfil → Registro de errores**. Además, si
+Firebase responde, cada error (salvo los E203 de la propia nube) se
+copia a la colección `errors` de Firestore, que solo Sergio puede leer
+en la consola (ver `FIREBASE.md`). La zona del
 profesor de la barra lateral no puede leer ese registro (vive en el
 iframe de la app), por eso se consulta desde el perfil del alumno.
 
@@ -19,6 +22,7 @@ iframe de la app), por eso se consulta desde el perfil del alumno.
 | `JJOO-E102` | Navegación | Fallo al cambiar de pantalla |
 | `JJOO-E201` | Guardado local | No se pudo guardar en el navegador (permisos/cuota); se sigue en memoria |
 | `JJOO-E202` | Importar/exportar | Código de progreso no válido o fallo al importarlo |
+| `JJOO-E203` | Sincronización nube | Firebase no responde (sin red, Auth anónimo sin activar o reglas sin publicar); la app sigue en local y el estado se ve abajo a la izquierda. Se registra sin aviso emergente, como mucho una vez cada 5 minutos, y no se sube a la colección de errores para no inundarla |
 | `JJOO-E301` | Voz (TTS) | El navegador no pudo leer en voz alta |
 | `JJOO-E401` | PDF | Fallo al generar el portfolio PDF |
 | `JJOO-E501` | Mapa | Fallo con los pines/mapa |

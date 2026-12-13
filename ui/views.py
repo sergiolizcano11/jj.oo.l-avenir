@@ -6,7 +6,7 @@
 # presente, avatares especiales, exportar/importar progreso,
 # cambiar de alumno, pasos de misión y accesibilidad (roles/aria).
 # ==========================================================
-def build_html_code(t, CSS_CODE, JS_CODE, lang_code="fr", chapter_title="", timer_min=45):
+def build_html_code(t, CSS_CODE, JS_CODE, lang_code="fr", chapter_title="", timer_min=45, firebase_js=""):
     HTML_CODE = f"""
 <!DOCTYPE html>
 <html lang="{lang_code}">
@@ -33,6 +33,9 @@ def build_html_code(t, CSS_CODE, JS_CODE, lang_code="fr", chapter_title="", time
 
     <!-- AVISO DISCRETO DE ERRORES (antes se ocultaban) -->
     <div id="error-toast" role="alert"></div>
+
+    <!-- ESTADO DE SINCRONIZACIÓN CON LA NUBE (Firebase) -->
+    <div id="cloud-status" role="status" aria-live="polite">{t['cloud_local']}</div>
 
     <!-- CHATBOT FLOTANTE (COACH OLYMPIQUE) -->
     <div class="chatbot-toggle" role="button" tabindex="0" aria-label="Coach" onclick="window.app.toggleChat()">
@@ -76,6 +79,16 @@ def build_html_code(t, CSS_CODE, JS_CODE, lang_code="fr", chapter_title="", time
 
             <!-- ALUMNOS YA GUARDADOS EN ESTE DISPOSITIVO -->
             <div id="existing-students" class="mb-3"></div>
+
+            <!-- RECUPERAR PROGRESO DE LA NUBE CON CÓDIGO PERSONAL -->
+            <div class="glass-panel" style="background:#e8f4ff;">
+                <h6 class="fw-bold text-dark">{t['recovery_restore_title']}</h6>
+                <div class="d-flex gap-2">
+                    <input type="text" id="recovery-input-login" class="solid-input mb-0 text-uppercase" placeholder="{t['recovery_restore_placeholder']}" autocomplete="off">
+                    <button class="btn btn-dark" style="border-radius:8px; font-weight:bold;" onclick="window.app.restoreFromRecovery('login')">{t['recovery_restore_btn']}</button>
+                </div>
+                <div id="recovery-msg-login" class="small mt-2 fw-bold"></div>
+            </div>
 
             <!-- CONTENEDOR CON ALIAS (RGPD) -->
             <div class="d-flex gap-2 mb-3">
@@ -152,6 +165,27 @@ def build_html_code(t, CSS_CODE, JS_CODE, lang_code="fr", chapter_title="", time
                 <button class="btn btn-dark" style="border-radius:8px; font-weight:bold;" onclick="window.app.unlockSpecial('profil')">{t['unlock_btn']}</button>
             </div>
             <div id="special-msg-profil" class="small mt-2 fw-bold"></div>
+        </div>
+
+        <!-- NUBE (Firebase) Y CÓDIGO DE RECUPERACIÓN PERSONAL -->
+        <div class="glass-panel" style="background:#e8f4ff;">
+            <h6 class="fw-bold text-dark">{t['cloud_title']}</h6>
+            <p class="small text-secondary mb-2">{t['cloud_desc']}</p>
+            <div id="cloud-status-profile" class="small fw-bold mb-3">{t['cloud_local']}</div>
+            <h6 class="fw-bold text-dark">{t['recovery_title']}</h6>
+            <p class="small text-secondary mb-2">{t['recovery_desc']}</p>
+            <div id="recovery-code-display" class="fw-bold text-dark mb-2" style="font-size:1.3rem; letter-spacing:2px;">••••-••••-••••</div>
+            <div class="d-flex gap-2">
+                <button id="recovery-show-btn" class="btn btn-dark" style="border-radius:8px; font-weight:bold;" onclick="window.app.toggleRecoveryCode()">{t['recovery_show']}</button>
+                <button class="btn btn-outline" style="border-radius:8px; font-weight:bold;" onclick="window.app.copyRecoveryCode()">{t['copy_btn']}</button>
+            </div>
+            <div id="recovery-copy-msg" class="small mt-2 fw-bold"></div>
+            <h6 class="fw-bold text-dark mt-3">{t['recovery_restore_title']}</h6>
+            <div class="d-flex gap-2">
+                <input type="text" id="recovery-input-profil" class="solid-input mb-0 text-uppercase" placeholder="{t['recovery_restore_placeholder']}" autocomplete="off">
+                <button class="btn btn-dark" style="border-radius:8px; font-weight:bold;" onclick="window.app.restoreFromRecovery('profil')">{t['recovery_restore_btn']}</button>
+            </div>
+            <div id="recovery-msg-profil" class="small mt-2 fw-bold"></div>
         </div>
 
         <!-- EXPORTAR / IMPORTAR PROGRESO, CAMBIAR DE ALUMNO, REINICIO -->
@@ -322,7 +356,18 @@ def build_html_code(t, CSS_CODE, JS_CODE, lang_code="fr", chapter_title="", time
         </div>
     </div>
 
+    <!-- MODAL CÓDIGO DE RECUPERACIÓN NUEVO (se muestra una vez) -->
+    <div id="recoveryModal" class="custom-modal">
+        <div class="glass-panel" style="width: 90%; max-width: 420px; text-align: center; border: 4px solid #4D79FF;">
+            <h3 class="fw-bold text-dark">{t['recovery_new_title']}</h3>
+            <div id="recovery-new-code" class="fw-bold text-dark my-3" style="font-size:1.8rem; letter-spacing:2px;">JO-XXXX-XXXX</div>
+            <p class="text-secondary small mb-4">{t['recovery_new_warning']}</p>
+            <button onclick="window.app.closeRecoveryModal()" class="btn-glass">{t['recovery_understood']}</button>
+        </div>
+    </div>
+
     {JS_CODE}
+    {firebase_js}
 </body>
 </html>
 """

@@ -126,6 +126,7 @@ CSS_CODE = """
     .avatar-item .lock-badge { position: absolute; top: -6px; right: -6px; font-size: 0.85rem; background: #222; color: #FFD700; border-radius: 50%; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; }
     .avatar-item.special-unlocked { background: linear-gradient(145deg, #fff3b0, #FFD700); border-color: #b8860b; box-shadow: 0 0 12px rgba(255,215,0,0.7); }
     #error-toast { position: fixed; left: 50%; bottom: 95px; transform: translateX(-50%); background: #333; color: #fff; padding: 10px 18px; border-radius: 20px; z-index: 3000; display: none; font-size: 0.85rem; box-shadow: 0 4px 15px rgba(0,0,0,0.4); max-width: 90vw; text-align: center; }
+    #cloud-status { position: fixed; left: 10px; bottom: 80px; background: rgba(255,255,255,0.92); color: #222; padding: 6px 12px; border-radius: 16px; z-index: 2400; font-size: 0.75rem; font-weight: bold; box-shadow: 0 2px 8px rgba(0,0,0,0.25); max-width: 70vw; }
     .map-pin { touch-action: none; user-select: none; -webkit-user-select: none; }
     .map-pin.dragging { transform: translate(-50%, -50%) scale(1.15); z-index: 20; }
     #golden-star { background: none; border: none; }

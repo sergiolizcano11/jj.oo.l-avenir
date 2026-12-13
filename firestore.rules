@@ -1,0 +1,79 @@
+rules_version = '2';
+
+// ============================================================
+// Reglas de Firestore para J.O. de l'Avenir (proyecto jjoo-lavenir)
+// Pegar en Firebase Console -> Firestore Database -> Reglas ->
+// Publicar. Ver FIREBASE.md para el paso a paso.
+//
+// Compartimentos:
+// - students/{hash}: progreso de UN alumno. El id es el hash
+//   SHA-256 de su código de recuperación personal (JO-XXXX-XXXX);
+//   el código en claro nunca llega a la nube. Solo se puede leer
+//   o escribir conociendo ese id: no hay listados ni lectura global.
+// - errors/{id}: errores JJOO-E sin datos personales. Solo crear;
+//   nadie puede leerlos desde la app (el profesor los ve en la
+//   consola de Firebase).
+// - Todo lo demás: denegado por defecto.
+// Requiere sesión (Authentication anónimo activado).
+// ============================================================
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isStudentId(id) {
+      return id.matches('^[0-9a-f]{64}$');
+    }
+
+    function validStudent() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['alias', 'progress', 'updatedAt',
+                               'appVersion', 'schemaVersion', 'serverUpdatedAt'])
+        && d.alias is string && d.alias.size() >= 1 && d.alias.size() <= 60
+        && d.progress is map
+        && d.progress.keys().hasOnly(['user', 'missions', 'journal',
+                                      'mapPins', 'updatedAt'])
+        && d.progress.user is map
+        && d.progress.missions is list && d.progress.missions.size() <= 6
+        && d.progress.journal is list && d.progress.journal.size() <= 200
+        && d.updatedAt is string && d.updatedAt.size() <= 40
+        && d.appVersion is string && d.appVersion.size() <= 40
+        && d.schemaVersion == 1
+        && (!('serverUpdatedAt' in d) || d.serverUpdatedAt == request.time);
+    }
+
+    function validError() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['code', 'zone', 'message', 'appVersion',
+                               'clientDate', 'createdAt'])
+        && d.code is string && d.code.matches('^JJOO-E[0-9]{3}$')
+        && d.zone is string && d.zone.size() <= 40
+        && d.message is string && d.message.size() <= 200
+        && d.appVersion is string && d.appVersion.size() <= 40
+        && d.clientDate is string && d.clientDate.size() <= 40
+        && d.createdAt == request.time;
+    }
+
+    match /students/{studentId} {
+      // Solo quien conoce el código de recuperación (y por tanto su
+      // hash) puede leer o guardar ese progreso. Sin listados: nadie
+      // puede enumerar alumnos ni ver el progreso de otros.
+      allow get: if signedIn() && isStudentId(studentId);
+      allow create, update: if signedIn() && isStudentId(studentId)
+                            && validStudent();
+      allow list, delete: if false;
+    }
+
+    match /errors/{errorId} {
+      allow create: if signedIn() && validError();
+      allow get, list, update, delete: if false;
+    }
+
+    // Denegar todo lo demás por defecto.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

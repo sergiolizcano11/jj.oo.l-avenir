@@ -142,3 +142,23 @@ Además:
 - «Carte Élève»: la barra lateral Python no conoce el perfil creado en
   la app; ahora pide escribir el mismo nombre (con nota traducida) en
   vez de mostrar «Athlète» como si fuera el alumno.
+
+## Firebase: progreso en la nube (13 dic 2026)
+
+Integración con el proyecto `jjoo-lavenir` de Sergio (Firestore +
+Auth anónimo), sin romper el funcionamiento local si la nube falla:
+
+- Código de recuperación personal `JO-XXXX-XXXX` por alumno,
+  mostrado una vez al generarse y consultable en el perfil; en
+  Firestore el documento es `students/{SHA-256 del código}`, el
+  código en claro nunca sale del dispositivo.
+- Sincronización con debounce al guardar, bajada y fusión al entrar
+  (manda el más reciente, sin perder XP/misiones/códigos de ninguna
+  copia), caché offline persistente e indicador de estado
+  ☁️/⏳/📴/💾.
+- `firestore.rules` listo para pegar y publicar: denegar por
+  defecto, sin listados ni lectura global, errores solo-crear.
+- Errores a la colección `errors` sin datos personales; fallos de
+  nube como `JJOO-E203` silencioso.
+- Detalle completo, compartimentos, redundancia y pasos para Sergio
+  en `FIREBASE.md`.

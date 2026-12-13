@@ -31,6 +31,9 @@ _TEXT_KEYS = [
     "profil_btn", "progression", "campus_map", "journal_title",
     "arcade_title", "oscars_title", "waiting_code", "mission_tap_code",
     "mission_of", "error_log_empty", "copied",
+    "cloud_saved", "cloud_syncing", "cloud_offline", "cloud_local",
+    "recovery_restored", "recovery_not_found", "recovery_invalid",
+    "recovery_unavailable", "recovery_show", "recovery_hide",
 ]
 
 
@@ -72,6 +75,7 @@ _JS_TEMPLATE = r'''
     const STUDENTS_KEY = "jo_avenir_2026_students_v2";
     const CURRENT_KEY = "jo_avenir_2026_current";
     const LEGACY_KEY = "jo_avenir_2026";
+    const RECOVERY_KEY = "jo_avenir_2026_recovery_codes"; // solo local, nunca a la nube ni al exportar
 
     // Avatares normales (muchos más que antes) + especiales con código del profesor.
     // De los códigos especiales solo se guardan hashes SHA-256, nunca en claro.
@@ -177,13 +181,15 @@ _JS_TEMPLATE = r'''
     }
     // Catálogo estable de códigos de error (ver ERRORES.md):
     // E101 misiones · E102 navegación · E201 guardado local ·
-    // E202 importar/exportar · E301 voz · E401 PDF · E501 mapa ·
+    // E202 importar/exportar · E203 sincronización nube (Firebase) ·
+    // E301 voz · E401 PDF · E501 mapa ·
     // E601 chat/diario · E701 arcade · E801 avatares/códigos · E900 otro
     function inferErrorCode(text) {
         const t = String(text || "").toLowerCase();
         if (/renderpath|mission/.test(t)) return "JJOO-E101";
         if (/pushstate|nav\b|history|popstate/.test(t)) return "JJOO-E102";
         if (/localstorage|storage|quota/.test(t)) return "JJOO-E201";
+        if (/firebase|firestore|auth|permission-denied|unavailable|network/.test(t)) return "JJOO-E203";
         if (/import|export|joavenir1/.test(t)) return "JJOO-E202";
         if (/speech|utterance|tts|voice/.test(t)) return "JJOO-E301";
         if (/html2pdf|pdf|portfolio/.test(t)) return "JJOO-E401";
@@ -193,7 +199,7 @@ _JS_TEMPLATE = r'''
         if (/avatar|sprite|special|secret|code/.test(t)) return "JJOO-E801";
         return "JJOO-E900";
     }
-    function reportError(code, zone, err) {
+    function reportError(code, zone, err, opts) {
         const finalCode = code || inferErrorCode((err && (err.stack || err.message)) || zone);
         try {
             const entry = {
@@ -208,8 +214,11 @@ _JS_TEMPLATE = r'''
             try { localStorage.setItem(ERRORS_KEY, JSON.stringify(log)); }
             catch (e) { _memoryStore[ERRORS_KEY] = JSON.stringify(log); }
             console.error("[" + finalCode + "]", zone, err);
+            // Copia en la nube (colección errors, sin datos personales);
+            // el módulo Firebase ignora los E203 para no inundar.
+            try { if (window.__joCloud) window.__joCloud.logError(entry); } catch (e) {}
             const toast = document.getElementById('error-toast');
-            if (toast && typeof TEXTS !== "undefined") {
+            if (toast && typeof TEXTS !== "undefined" && !(opts && opts.silent)) {
                 toast.innerText = TEXTS.error_toast + " (" + finalCode + ")";
                 toast.style.display = 'block';
                 clearTimeout(window.__errorToastTimer);
@@ -228,6 +237,39 @@ _JS_TEMPLATE = r'''
         storageSet(STUDENTS_KEY, JSON.stringify(students));
         if (currentKey) storageSet(CURRENT_KEY, currentKey);
     }
+    // ===== Código de recuperación personal (identidad sin datos
+    // personales): JO-XXXX-XXXX, 8 caracteres de un alfabeto de 32
+    // sin ambiguos = 40 bits. En Firestore el documento se llama
+    // SHA-256(código canónico); el código en claro solo vive en este
+    // dispositivo (clave local separada) y en la nota del alumno.
+    function loadRecoveryCodes() {
+        try { return JSON.parse(storageGet(RECOVERY_KEY) || "{}") || {}; }
+        catch (e) { return {}; }
+    }
+    function getRecoveryCode(studentKey) {
+        if (!studentKey || studentKey === "__pending__") return null;
+        return loadRecoveryCodes()[studentKey] || null;
+    }
+    function setRecoveryCode(studentKey, code) {
+        const codes = loadRecoveryCodes();
+        codes[studentKey] = code;
+        storageSet(RECOVERY_KEY, JSON.stringify(codes));
+    }
+    function generateRecoveryCode() {
+        const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        const bytes = new Uint8Array(8);
+        if (window.crypto && window.crypto.getRandomValues) window.crypto.getRandomValues(bytes);
+        else for (let i = 0; i < 8; i++) bytes[i] = Math.floor(Math.random() * 256);
+        const chars = Array.from(bytes).map(b => alphabet[b % 32]).join("");
+        return "JO-" + chars.slice(0, 4) + "-" + chars.slice(4);
+    }
+    function canonicalRecoveryCode(code) {
+        return String(code || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+    }
+    function isValidRecoveryCode(code) {
+        return /^JO[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}$/.test(canonicalRecoveryCode(code));
+    }
+    function recoveryHash(code) { return sha256Sync(canonicalRecoveryCode(code)); }
 
     window.app = {
         currentChapter: __CHAPTER__,
@@ -242,7 +284,7 @@ _JS_TEMPLATE = r'''
             user: { sprite: "", name: "", trait: "", xp: 0, usedCodes: [], myVote: "",
                     unlockedSpecials: [], arcadeDone: [], legendShown: false },
             missions: MISSION_DEFS.map(m => Object.assign({}, m, { completed: false })),
-            journal: [], mapPins: {}
+            journal: [], mapPins: {}, updatedAt: null
         }),
 
         // Migración: datos antiguos sin code/odd/desc, códigos en base64, etc.
@@ -268,7 +310,8 @@ _JS_TEMPLATE = r'''
                 user: user,
                 missions: MISSION_DEFS.map(m => Object.assign({}, m, { completed: !!completedById[m.id] })),
                 journal: Array.isArray(data.journal) ? data.journal : [],
-                mapPins: (data.mapPins && typeof data.mapPins === "object") ? data.mapPins : {}
+                mapPins: (data.mapPins && typeof data.mapPins === "object") ? data.mapPins : {},
+                updatedAt: (typeof data.updatedAt === "string") ? data.updatedAt : null
             };
         },
 
@@ -308,15 +351,19 @@ _JS_TEMPLATE = r'''
             window.app.selectedTrait = window.app.data.user.trait || "";
         },
 
-        saveData: () => {
+        saveData: (opts) => {
             try {
                 const key = window.app.data.user.name
                     ? normalizeNameKey(window.app.data.user.name) : "__pending__";
                 window.app.currentKey = key;
+                if (!(opts && opts.keepUpdatedAt)) {
+                    window.app.data.updatedAt = new Date().toISOString();
+                }
                 window.app.students[key] = window.app.data;
                 saveAllStudents(window.app.students, key);
             } catch (e) { reportError("JJOO-E201", "guardado-local", e); }
             window.app.updateUI();
+            if (!(opts && opts.skipCloud)) window.app.scheduleCloudSave();
         },
 
         addXP: (amount) => {
@@ -362,6 +409,210 @@ _JS_TEMPLATE = r'''
         },
         clearErrorLog: () => { storageRemove(ERRORS_KEY); window.app.renderErrorLog(); },
 
+        // ===== Nube (Firebase): estado, código de recuperación,
+        // sincronización y fusión. Si la nube falla, todo sigue en
+        // local; el estado se muestra sin bloquear (JJOO-E203). =====
+        _cloudStatus: "local",
+        _cloudTimer: null,
+        _cloudErrorReportedAt: 0,
+        _recoveryVisible: false,
+        setCloudStatus: (state) => {
+            window.app._cloudStatus = state;
+            const label = { saved: TEXTS.cloud_saved, syncing: TEXTS.cloud_syncing,
+                            offline: TEXTS.cloud_offline, local: TEXTS.cloud_local }[state]
+                          || TEXTS.cloud_local;
+            ["cloud-status", "cloud-status-profile"].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.innerText = label;
+            });
+        },
+        cloudError: (err) => {
+            // Registro silencioso y como mucho una vez cada 5 minutos:
+            // sin toast, la app sigue en local.
+            const now = Date.now();
+            window.app.setCloudStatus(navigator.onLine ? "local" : "offline");
+            if (now - window.app._cloudErrorReportedAt < 300000) return;
+            window.app._cloudErrorReportedAt = now;
+            reportError("JJOO-E203", "sincronizacion-nube", err, { silent: true });
+        },
+        cloudReady: () => {
+            // El módulo Firebase ya tiene sesión anónima: asegurar
+            // código, bajar la copia de la nube y fusionar.
+            window.app.ensureRecoveryCode(false);
+            window.app.pullCloud();
+        },
+        ensureRecoveryCode: (showIfNew) => {
+            const key = window.app.currentKey;
+            if (!key || key === "__pending__" || !window.app.data.user.name) return null;
+            let code = getRecoveryCode(key);
+            if (!code) {
+                code = generateRecoveryCode();
+                setRecoveryCode(key, code);
+                if (showIfNew) {
+                    const el = document.getElementById('recovery-new-code');
+                    if (el) el.innerText = code;
+                    const modal = document.getElementById('recoveryModal');
+                    if (modal) modal.classList.add('show');
+                }
+                window.app.scheduleCloudSave();
+            }
+            window.app.renderRecoveryCode();
+            return code;
+        },
+        renderRecoveryCode: () => {
+            const el = document.getElementById('recovery-code-display');
+            if (!el) return;
+            const code = getRecoveryCode(window.app.currentKey);
+            el.innerText = code
+                ? (window.app._recoveryVisible ? code : "••••-••••-••••")
+                : "—";
+            const btn = document.getElementById('recovery-show-btn');
+            if (btn) btn.innerText = window.app._recoveryVisible ? TEXTS.recovery_hide : TEXTS.recovery_show;
+        },
+        toggleRecoveryCode: () => {
+            window.app.ensureRecoveryCode(false);
+            window.app._recoveryVisible = !window.app._recoveryVisible;
+            window.app.renderRecoveryCode();
+        },
+        copyRecoveryCode: async () => {
+            const code = window.app.ensureRecoveryCode(false);
+            const msg = document.getElementById('recovery-copy-msg');
+            if (!code) return;
+            try { await navigator.clipboard.writeText(code); }
+            catch (e) {
+                const ta = document.createElement('textarea');
+                ta.value = code; document.body.appendChild(ta); ta.select();
+                try { document.execCommand('copy'); } catch (e2) {}
+                ta.remove();
+            }
+            if (msg) { msg.innerText = TEXTS.copied; msg.style.color = "#28a745"; }
+        },
+        closeRecoveryModal: () => {
+            const modal = document.getElementById('recoveryModal');
+            if (modal) modal.classList.remove('show');
+        },
+        scheduleCloudSave: () => {
+            if (!window.app.data || !window.app.data.user.name) return;
+            clearTimeout(window.app._cloudTimer);
+            window.app._cloudTimer = setTimeout(() => window.app.pushCloud(), 1200);
+        },
+        pushCloud: async () => {
+            const key = window.app.currentKey;
+            const code = getRecoveryCode(key) || window.app.ensureRecoveryCode(false);
+            if (!code || !window.app.data.user.name) return;
+            if (!window.__joCloud) {
+                window.app.cloudError(new Error("Firebase SDK no cargado"));
+                return;
+            }
+            const progress = JSON.parse(JSON.stringify(window.app.data));
+            const result = await window.__joCloud.push(recoveryHash(code), {
+                alias: String(window.app.data.user.name).slice(0, 60),
+                progress: progress,
+                updatedAt: window.app.data.updatedAt || new Date().toISOString()
+            });
+            if (result.status === "unavailable") window.app.cloudError(result.error);
+        },
+        // Fusión local/nube: gana el más reciente en datos de perfil,
+        // pero nunca se pierde lo ya conseguido (XP máximo, misiones
+        // completadas en cualquiera de las dos copias, códigos y
+        // avatares desbloqueados unidos, diario unido sin duplicar).
+        mergeProgress: (local, cloud) => {
+            const a = window.app.normalizeData(local);
+            const b = window.app.normalizeData(cloud);
+            const cloudNewer = String(b.updatedAt || "") > String(a.updatedAt || "");
+            const base = cloudNewer ? b : a;
+            const other = cloudNewer ? a : b;
+            const union = (x, y) => Array.from(new Set([].concat(x || [], y || [])));
+            const completed = {};
+            a.missions.concat(b.missions).forEach(m => {
+                if (m.completed) completed[m.id] = true;
+            });
+            const journalSeen = new Set();
+            const journal = a.journal.concat(b.journal).filter(entry => {
+                const k = JSON.stringify(entry);
+                if (journalSeen.has(k)) return false;
+                journalSeen.add(k); return true;
+            });
+            const merged = {
+                user: Object.assign({}, other.user, base.user, {
+                    xp: Math.max(Number(a.user.xp) || 0, Number(b.user.xp) || 0),
+                    usedCodes: union(a.user.usedCodes, b.user.usedCodes),
+                    unlockedSpecials: union(a.user.unlockedSpecials, b.user.unlockedSpecials),
+                    arcadeDone: union(a.user.arcadeDone, b.user.arcadeDone),
+                    legendShown: !!(a.user.legendShown || b.user.legendShown),
+                    myVote: base.user.myVote || other.user.myVote || ""
+                }),
+                missions: MISSION_DEFS.map(m => Object.assign({}, m, { completed: !!completed[m.id] })),
+                journal: journal,
+                mapPins: Object.assign({}, other.mapPins, base.mapPins),
+                updatedAt: [a.updatedAt, b.updatedAt].filter(Boolean).sort().pop() || null
+            };
+            return merged;
+        },
+        pullCloud: async () => {
+            const key = window.app.currentKey;
+            const code = getRecoveryCode(key);
+            if (!code || !window.__joCloud || !window.app.data.user.name) return;
+            const result = await window.__joCloud.pull(recoveryHash(code));
+            if (result.status === "ok" && result.data && result.data.progress) {
+                const before = JSON.stringify(window.app.data);
+                window.app.data = window.app.mergeProgress(window.app.data, result.data.progress);
+                window.app.selectedSprite = window.app.data.user.sprite || window.app.selectedSprite;
+                window.app.selectedTrait = window.app.data.user.trait || window.app.selectedTrait;
+                window.app.saveData({ keepUpdatedAt: true, skipCloud: true });
+                window.app.renderAvatars(); window.app.renderTraits();
+                window.app.renderJournal(); window.app.renderNominees();
+                window.app.restoreMapPins(); window.app.renderRecoveryCode();
+                if (JSON.stringify(window.app.data) !== before) window.app.scheduleCloudSave();
+                else window.app.setCloudStatus(navigator.onLine ? "saved" : "offline");
+            } else if (result.status === "not-found") {
+                window.app.scheduleCloudSave(); // primera subida de este alumno
+            } else if (result.status === "unavailable") {
+                window.app.cloudError(result.error);
+            }
+        },
+        restoreFromRecovery: async (where) => {
+            const input = document.getElementById('recovery-input-' + where);
+            const msg = document.getElementById('recovery-msg-' + where);
+            const show = (text, ok) => {
+                if (msg) { msg.innerText = text; msg.style.color = ok ? "#28a745" : "#dc3545"; }
+            };
+            const code = canonicalRecoveryCode(input ? input.value : "");
+            if (!isValidRecoveryCode(code)) return show(TEXTS.recovery_invalid, false);
+            const formatted = "JO-" + code.slice(2, 6) + "-" + code.slice(6);
+            if (!window.__joCloud) return show(TEXTS.recovery_unavailable, false);
+            window.app.setCloudStatus("syncing");
+            const result = await window.__joCloud.pull(recoveryHash(formatted));
+            if (result.status === "not-found") {
+                window.app.setCloudStatus(navigator.onLine ? "saved" : "offline");
+                return show(TEXTS.recovery_not_found, false);
+            }
+            if (result.status !== "ok" || !result.data || !result.data.progress) {
+                window.app.cloudError(result.error);
+                return show(TEXTS.recovery_unavailable, false);
+            }
+            const cloudData = window.app.normalizeData(result.data.progress);
+            if (!cloudData.user.name) return show(TEXTS.recovery_not_found, false);
+            const key = normalizeNameKey(cloudData.user.name);
+            const existing = window.app.students[key];
+            window.app.data = existing
+                ? window.app.mergeProgress(existing, cloudData) : cloudData;
+            window.app.currentKey = key;
+            setRecoveryCode(key, formatted);
+            window.app.selectedSprite = window.app.data.user.sprite || "";
+            window.app.selectedTrait = window.app.data.user.trait || "";
+            const nameField = document.getElementById('player-name');
+            if (nameField) nameField.value = window.app.data.user.name;
+            window.app.saveData({ keepUpdatedAt: true, skipCloud: true });
+            window.app.renderAvatars(); window.app.renderTraits();
+            window.app.renderJournal(); window.app.renderNominees();
+            window.app.restoreMapPins(); window.app.renderRecoveryCode();
+            window.app.setCloudStatus("saved");
+            show(TEXTS.recovery_restored, true);
+            window.app.scheduleCloudSave();
+            window.app.nav('home');
+        },
+
         init: () => {
             window.app.setupErrorHandling();
             if (storageGet('jo_avenir_zen') === 'true') document.body.classList.add('mode-zen');
@@ -374,6 +625,21 @@ _JS_TEMPLATE = r'''
             window.app.renderNominees();
             window.app.initMapPins();
             window.app.renderErrorLog();
+            window.app.setCloudStatus(navigator.onLine ? "syncing" : "offline");
+            // Si el módulo Firebase no carga (CDN caído/sin red), no
+            // quedarse en «sincronizando» para siempre: estado local.
+            setTimeout(() => {
+                if (!window.__joCloud) {
+                    window.app.cloudError(new Error("Firebase SDK no cargado"));
+                }
+            }, 12000);
+            if (window.app.data.user.name) {
+                // Alumno existente sin código todavía: generarlo y
+                // mostrárselo una vez para que lo guarde.
+                window.app.ensureRecoveryCode(true);
+                if (window.__joCloud) window.app.pullCloud();
+            }
+            window.app.renderRecoveryCode();
             window.app.updateUI();
             // Teclado: Enter/Espacio activan elementos role=button
             document.addEventListener('keydown', (ev) => {
@@ -441,7 +707,7 @@ _JS_TEMPLATE = r'''
                 'oscars': () => window.app.renderNominees(),
                 'map': () => window.app.restoreMapPins(),
                 'login': () => { window.app.renderAvatars(); window.app.renderTraits(); window.app.renderExistingStudents(); },
-                'profil': () => window.app.renderErrorLog()
+                'profil': () => { window.app.renderErrorLog(); window.app.renderRecoveryCode(); }
             };
             if (renders[view]) {
                 try { renders[view](); }
@@ -562,7 +828,9 @@ _JS_TEMPLATE = r'''
             window.app.selectedTrait = window.app.data.user.trait || "";
             const nameField = document.getElementById('player-name');
             if (nameField) nameField.value = window.app.data.user.name;
-            window.app.saveData();
+            window.app.saveData({ keepUpdatedAt: true });
+            window.app.ensureRecoveryCode(true);
+            window.app.pullCloud();
             window.app.renderAvatars(); window.app.renderTraits();
             window.app.renderJournal(); window.app.renderNominees(); window.app.restoreMapPins();
             window.app.nav('home');
@@ -653,6 +921,8 @@ _JS_TEMPLATE = r'''
                 delete window.app.students["__pending__"];
             }
             window.app.saveData();
+            window.app.ensureRecoveryCode(true);
+            window.app.pullCloud();
             window.app.renderJournal(); window.app.renderNominees(); window.app.restoreMapPins();
             window.app.nav('home');
         },
@@ -703,6 +973,7 @@ _JS_TEMPLATE = r'''
                 window.app.selectedSprite = imported.user.sprite || "";
                 window.app.selectedTrait = imported.user.trait || "";
                 window.app.saveData();
+                window.app.ensureRecoveryCode(true);
                 window.app.renderAvatars(); window.app.renderTraits();
                 window.app.renderJournal(); window.app.renderNominees(); window.app.restoreMapPins();
                 if (msg) { msg.innerText = TEXTS.import_ok; msg.style.color = "#28a745"; }
