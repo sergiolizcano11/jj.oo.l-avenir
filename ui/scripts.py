@@ -29,7 +29,8 @@ _TEXT_KEYS = [
     "existing_students", "arcade_already_xp", "arcade_xp_earned",
     "time_up", "timer_pause", "timer_resume", "speak_label", "traits",
     "profil_btn", "progression", "campus_map", "journal_title",
-    "arcade_title", "oscars_title",
+    "arcade_title", "oscars_title", "waiting_code", "mission_tap_code",
+    "mission_of", "error_log_empty", "copied",
 ]
 
 
@@ -154,6 +155,80 @@ _JS_TEMPLATE = r'''
         return sha256Sync(normalized);
     }
 
+    // ===== Capa de guardado local (preparada para sincronizar después,
+    // p. ej. Firebase: loadStudentData/saveStudentData por alumno) =====
+    const ERRORS_KEY = "jo_avenir_2026_errors";
+    const _memoryStore = {};
+    let _storageWarned = false;
+    function storageGet(key) {
+        try { return localStorage.getItem(key); }
+        catch (e) { return Object.prototype.hasOwnProperty.call(_memoryStore, key) ? _memoryStore[key] : null; }
+    }
+    function storageSet(key, value) {
+        try { localStorage.setItem(key, value); return true; }
+        catch (e) {
+            _memoryStore[key] = String(value);
+            if (!_storageWarned) { _storageWarned = true; reportError("JJOO-E201", "guardado-local", e); }
+            return false;
+        }
+    }
+    function storageRemove(key) {
+        try { localStorage.removeItem(key); } catch (e) { delete _memoryStore[key]; }
+    }
+    // Catálogo estable de códigos de error (ver ERRORES.md):
+    // E101 misiones · E102 navegación · E201 guardado local ·
+    // E202 importar/exportar · E301 voz · E401 PDF · E501 mapa ·
+    // E601 chat/diario · E701 arcade · E801 avatares/códigos · E900 otro
+    function inferErrorCode(text) {
+        const t = String(text || "").toLowerCase();
+        if (/renderpath|mission/.test(t)) return "JJOO-E101";
+        if (/pushstate|nav\b|history|popstate/.test(t)) return "JJOO-E102";
+        if (/localstorage|storage|quota/.test(t)) return "JJOO-E201";
+        if (/import|export|joavenir1/.test(t)) return "JJOO-E202";
+        if (/speech|utterance|tts|voice/.test(t)) return "JJOO-E301";
+        if (/html2pdf|pdf|portfolio/.test(t)) return "JJOO-E401";
+        if (/map|pin|pointer/.test(t)) return "JJOO-E501";
+        if (/chat|journal|diario|mood/.test(t)) return "JJOO-E601";
+        if (/quiz|game|arcade|question/.test(t)) return "JJOO-E701";
+        if (/avatar|sprite|special|secret|code/.test(t)) return "JJOO-E801";
+        return "JJOO-E900";
+    }
+    function reportError(code, zone, err) {
+        const finalCode = code || inferErrorCode((err && (err.stack || err.message)) || zone);
+        try {
+            const entry = {
+                code: finalCode, zone: String(zone || ""),
+                date: new Date().toISOString(),
+                message: String((err && err.message) || err || "").slice(0, 200)
+            };
+            let log = [];
+            try { log = JSON.parse(storageGet(ERRORS_KEY) || "[]") || []; } catch (e) { log = []; }
+            log.push(entry);
+            if (log.length > 50) log = log.slice(-50);
+            try { localStorage.setItem(ERRORS_KEY, JSON.stringify(log)); }
+            catch (e) { _memoryStore[ERRORS_KEY] = JSON.stringify(log); }
+            console.error("[" + finalCode + "]", zone, err);
+            const toast = document.getElementById('error-toast');
+            if (toast && typeof TEXTS !== "undefined") {
+                toast.innerText = TEXTS.error_toast + " (" + finalCode + ")";
+                toast.style.display = 'block';
+                clearTimeout(window.__errorToastTimer);
+                window.__errorToastTimer = setTimeout(() => { toast.style.display = 'none'; }, 5000);
+            }
+            if (window.app && window.app.renderErrorLog) window.app.renderErrorLog();
+        } catch (e) { /* el registro de errores nunca debe romper la app */ }
+        return finalCode;
+    }
+    // Guardado por alumno: punto único para enchufar sincronización futura
+    function loadAllStudents() {
+        try { return JSON.parse(storageGet(STUDENTS_KEY) || "{}") || {}; }
+        catch (e) { reportError("JJOO-E201", "guardado-local", e); return {}; }
+    }
+    function saveAllStudents(students, currentKey) {
+        storageSet(STUDENTS_KEY, JSON.stringify(students));
+        if (currentKey) storageSet(CURRENT_KEY, currentKey);
+    }
+
     window.app = {
         currentChapter: __CHAPTER__,
         timerMinutes: __TIMER_MIN__,
@@ -199,23 +274,23 @@ _JS_TEMPLATE = r'''
 
         loadStudents: () => {
             let students = {};
-            try { students = JSON.parse(localStorage.getItem(STUDENTS_KEY) || "{}") || {}; } catch (e) { students = {}; }
+            students = loadAllStudents();
             if (!Object.keys(students).length) {
                 // Migración desde la clave única antigua
                 try {
-                    const legacy = localStorage.getItem(LEGACY_KEY);
+                    const legacy = storageGet(LEGACY_KEY);
                     if (legacy) {
                         const data = window.app.normalizeData(JSON.parse(legacy));
                         const key = normalizeNameKey(data.user.name) || "__pending__";
                         students[key] = data;
-                        localStorage.setItem(LEGACY_KEY + "_backup", legacy);
-                        localStorage.removeItem(LEGACY_KEY);
+                        storageSet(LEGACY_KEY + "_backup", legacy);
+                        storageRemove(LEGACY_KEY);
                     }
                 } catch (e) { console.warn("Migración:", e); }
             }
             Object.keys(students).forEach(k => { students[k] = window.app.normalizeData(students[k]); });
             window.app.students = students;
-            window.app.currentKey = localStorage.getItem(CURRENT_KEY) || null;
+            window.app.currentKey = storageGet(CURRENT_KEY) || null;
             if (window.app.currentKey && students[window.app.currentKey]) {
                 window.app.data = students[window.app.currentKey];
             } else if (students["__pending__"]) {
@@ -239,9 +314,8 @@ _JS_TEMPLATE = r'''
                     ? normalizeNameKey(window.app.data.user.name) : "__pending__";
                 window.app.currentKey = key;
                 window.app.students[key] = window.app.data;
-                localStorage.setItem(STUDENTS_KEY, JSON.stringify(window.app.students));
-                localStorage.setItem(CURRENT_KEY, key);
-            } catch (e) { console.warn("saveData:", e); }
+                saveAllStudents(window.app.students, key);
+            } catch (e) { reportError("JJOO-E201", "guardado-local", e); }
             window.app.updateUI();
         },
 
@@ -252,29 +326,46 @@ _JS_TEMPLATE = r'''
         },
 
         setupErrorHandling: () => {
-            const show = () => {
-                const toast = document.getElementById('error-toast');
-                if (!toast) return;
-                toast.innerText = TEXTS.error_toast;
-                toast.style.display = 'block';
-                clearTimeout(window.app._toastTimer);
-                window.app._toastTimer = setTimeout(() => { toast.style.display = 'none'; }, 4000);
-            };
-            window.onerror = function(message, source, lineno) {
-                console.error("Fallo detectado:", message, "línea", lineno);
-                show();
+            window.onerror = function(message, source, lineno, colno, error) {
+                const detail = (error && (error.stack || error.message)) || message;
+                reportError(inferErrorCode(detail), "global", error || new Error(String(message)));
                 return false;
             };
             window.onunhandledrejection = function(event) {
-                console.error("Promesa fallida:", event.reason);
-                show();
+                const reason = event.reason;
+                reportError(inferErrorCode((reason && (reason.stack || reason.message)) || reason),
+                            "global", reason instanceof Error ? reason : new Error(String(reason)));
             };
         },
+        renderErrorLog: () => {
+            const box = document.getElementById('error-log');
+            if (!box) return;
+            let log = [];
+            try { log = JSON.parse(storageGet(ERRORS_KEY) || "[]") || []; } catch (e) { log = []; }
+            if (!log.length) { box.innerText = TEXTS.error_log_empty; return; }
+            box.innerText = log.slice(-10).map(e =>
+                e.code + " · " + e.zone + " · " + String(e.date || "").slice(0, 16).replace("T", " ")
+                + (e.message ? " · " + e.message : "")).join("\n");
+        },
+        copyErrorLog: async () => {
+            const box = document.getElementById('error-log');
+            const text = box ? box.innerText : "";
+            try { await navigator.clipboard.writeText(text); }
+            catch (e) {
+                const ta = document.createElement('textarea');
+                ta.value = text; document.body.appendChild(ta); ta.select();
+                try { document.execCommand('copy'); } catch (e2) {}
+                ta.remove();
+            }
+            const msg = document.getElementById('error-log-msg');
+            if (msg) { msg.innerText = TEXTS.copied; msg.style.color = "#28a745"; }
+        },
+        clearErrorLog: () => { storageRemove(ERRORS_KEY); window.app.renderErrorLog(); },
 
         init: () => {
             window.app.setupErrorHandling();
-            if (localStorage.getItem('jo_avenir_zen') === 'true') document.body.classList.add('mode-zen');
-            if (localStorage.getItem('jo_avenir_dua') === 'true') document.body.classList.add('mode-dua');
+            if (storageGet('jo_avenir_zen') === 'true') document.body.classList.add('mode-zen');
+            if (storageGet('jo_avenir_dua') === 'true') document.body.classList.add('mode-dua');
             window.app.loadStudents();
             window.app.renderAvatars();
             window.app.renderTraits();
@@ -282,6 +373,7 @@ _JS_TEMPLATE = r'''
             window.app.renderJournal();
             window.app.renderNominees();
             window.app.initMapPins();
+            window.app.renderErrorLog();
             window.app.updateUI();
             // Teclado: Enter/Espacio activan elementos role=button
             document.addEventListener('keydown', (ev) => {
@@ -339,14 +431,28 @@ _JS_TEMPLATE = r'''
                     if (activeDock) activeDock.classList.add('active');
                 }
             }
-            if (pushToHistory) history.pushState({ view: view }, "", "#" + view);
-            // Cada pantalla se pinta al entrar (antes diario/nominados salían vacíos)
-            if (view === 'missions') window.app.renderPath();
-            if (view === 'journal') window.app.renderJournal();
-            if (view === 'oscars') window.app.renderNominees();
-            if (view === 'map') window.app.restoreMapPins();
-            if (view === 'login') { window.app.renderAvatars(); window.app.renderTraits(); window.app.renderExistingStudents(); }
-            window.app.updateUI();
+            // Cada pantalla se pinta al entrar (antes diario/nominados salían vacíos).
+            // OJO: pintar ANTES de tocar el historial. En el iframe de Streamlit
+            // (about:srcdoc, origen nulo) history.pushState lanza SecurityError;
+            // si iba antes, abortaba nav() y misiones quedaba vacío con toast.
+            const renders = {
+                'missions': () => window.app.renderPath(),
+                'journal': () => window.app.renderJournal(),
+                'oscars': () => window.app.renderNominees(),
+                'map': () => window.app.restoreMapPins(),
+                'login': () => { window.app.renderAvatars(); window.app.renderTraits(); window.app.renderExistingStudents(); },
+                'profil': () => window.app.renderErrorLog()
+            };
+            if (renders[view]) {
+                try { renders[view](); }
+                catch (e) { reportError(view === 'missions' ? "JJOO-E101" : "JJOO-E102", "nav-" + view, e); }
+            }
+            try { window.app.updateUI(); }
+            catch (e) { reportError("JJOO-E102", "nav-updateUI", e); }
+            if (pushToHistory) {
+                try { history.pushState({ view: view }, "", "#" + view); }
+                catch (e) { /* iframe srcdoc: sin historial, la app sigue igual */ }
+            }
         },
 
         avatarHTML: (sprite) => {
@@ -477,8 +583,8 @@ _JS_TEMPLATE = r'''
             window.app.currentKey = null;
             window.app.selectedSprite = ""; window.app.selectedTrait = "";
             try {
-                localStorage.setItem(STUDENTS_KEY, JSON.stringify(window.app.students));
-                localStorage.removeItem(CURRENT_KEY);
+                saveAllStudents(window.app.students, null);
+                storageRemove(CURRENT_KEY);
             } catch (e) {}
             const nameField = document.getElementById('player-name');
             if (nameField) nameField.value = "";
@@ -601,7 +707,7 @@ _JS_TEMPLATE = r'''
                 window.app.renderJournal(); window.app.renderNominees(); window.app.restoreMapPins();
                 if (msg) { msg.innerText = TEXTS.import_ok; msg.style.color = "#28a745"; }
                 window.app.nav('home');
-            } catch (e) { console.warn("importProgress:", e); fail(); }
+            } catch (e) { reportError("JJOO-E202", "importar-progreso", e); fail(); }
         },
 
         // --- Misiones: qué hay que hacer, paso a paso, y validables ---
@@ -609,9 +715,21 @@ _JS_TEMPLATE = r'''
             const container = document.getElementById('path-container');
             if (!container) return;
             container.innerHTML = "";
-            window.app.data.missions.forEach((m, idx) => {
+            // Las 6 misiones SIEMPRE visibles, también bloqueadas o
+            // pendientes de código: si los datos guardados vinieran
+            // vacíos/corruptos, se reconstruyen desde las definiciones.
+            let missions = (window.app.data && Array.isArray(window.app.data.missions))
+                ? window.app.data.missions : [];
+            if (missions.length !== MISSION_DEFS.length) {
+                const doneById = {};
+                missions.forEach(m => { if (m && m.id) doneById[m.id] = !!m.completed; });
+                missions = MISSION_DEFS.map(m => Object.assign({}, m, { completed: !!doneById[m.id] }));
+                if (window.app.data) window.app.data.missions = missions;
+            }
+            missions.forEach((m, idx) => {
                 const isLeft = idx % 2 === 0;
                 const reqChapter = idx + 1;
+                const missionNumber = TEXTS.mission_of.replace('{n}', String(idx + 1));
                 let statusClass = m.completed ? 'completed' : '';
                 let iconClass = m.completed ? 'fa-check' : m.icon;
                 if (window.app.currentChapter < reqChapter && !m.completed) {
@@ -628,13 +746,17 @@ _JS_TEMPLATE = r'''
                 node.innerHTML =
                     '<div class="node-icon"><i class="fa-solid ' + iconClass + '"></i></div>' +
                     '<div style="flex-grow:1;">' +
+                      '<span class="badge bg-dark text-white">' + escapeHtml(missionNumber) + '</span>' +
                       '<h5 class="mb-0 fw-bold">' + escapeHtml(m.title) + '</h5>' +
                       '<span class="badge bg-warning text-dark">' + escapeHtml(m.odd) + '</span>' +
                       '<span class="mission-card-desc fw-bold small">' + escapeHtml(m.goal) + '</span>' +
                       stepsHtml +
                       (statusClass === 'locked'
                           ? '<span class="mission-card-desc small text-danger fw-bold">' + escapeHtml(TEXTS.locked_chap) + ' ' + reqChapter + '</span>' : '') +
-                      (m.completed ? '<span class="mission-card-desc small fw-bold" style="color:#28a745;">✅</span>' : '') +
+                      (m.completed
+                          ? '<span class="mission-card-desc small fw-bold" style="color:#28a745;">✅</span>'
+                          : '<span class="mission-card-desc small fw-bold text-danger">' + escapeHtml(TEXTS.waiting_code) + '</span>'
+                            + '<span class="mission-card-desc small">' + escapeHtml(TEXTS.mission_tap_code) + '</span>') +
                     '</div>' +
                     '<button class="speak-btn" aria-label="' + escapeHtml(TEXTS.speak_label) + '">🔊</button>';
                 node.onclick = () => window.app.openModal(m.id, statusClass);
@@ -864,7 +986,7 @@ _JS_TEMPLATE = r'''
             const element = document.getElementById('journal-feed');
             if (!element || !window.app.data.journal.length) return alert(TEXTS.journal_empty);
             if (typeof html2pdf === "undefined" || window.__html2pdfFailed) {
-                alert(TEXTS.error_toast);
+                reportError("JJOO-E401", "pdf-portfolio", new Error("html2pdf no disponible"));
                 return;
             }
             const opt = {
@@ -874,8 +996,7 @@ _JS_TEMPLATE = r'''
               jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
             };
             html2pdf().set(opt).from(element).save().catch(err => {
-                console.error("Portfolio PDF:", err);
-                alert(TEXTS.error_toast);
+                reportError("JJOO-E401", "pdf-portfolio", err);
             });
         },
 
@@ -1078,12 +1199,12 @@ _JS_TEMPLATE = r'''
                     .find(v => v.lang && v.lang.toLowerCase().startsWith(SPEECH_LANG.slice(0, 2)));
                 if (voice) msg.voice = voice;
                 window.speechSynthesis.speak(msg);
-            } catch (e) { console.warn("TTS:", e); }
+            } catch (e) { reportError("JJOO-E301", "voz", e); }
         },
         speakQuestion: () => { window.app.speakText(document.getElementById('game-question').innerText); },
 
-        toggleZen: () => { document.body.classList.toggle('mode-zen'); localStorage.setItem('jo_avenir_zen', document.body.classList.contains('mode-zen')); },
-        toggleDUA: () => { document.body.classList.toggle('mode-dua'); localStorage.setItem('jo_avenir_dua', document.body.classList.contains('mode-dua')); },
+        toggleZen: () => { document.body.classList.toggle('mode-zen'); storageSet('jo_avenir_zen', document.body.classList.contains('mode-zen')); },
+        toggleDUA: () => { document.body.classList.toggle('mode-dua'); storageSet('jo_avenir_dua', document.body.classList.contains('mode-dua')); },
 
         toggleChat: () => { document.getElementById('chat-window').classList.toggle('show'); },
         sendChatMessage: () => {

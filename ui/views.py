@@ -168,6 +168,16 @@ def build_html_code(t, CSS_CODE, JS_CODE, lang_code="fr", chapter_title="", time
             <button class="btn btn-outline w-100 mt-3" onclick="window.app.changeStudent()">{t['change_student']}</button>
             <button class="btn btn-danger w-100 mt-2" onclick="window.app.resetCurrentStudent()">{t['reset_student']}</button>
         </div>
+
+        <!-- REGISTRO DE ERRORES CON CÓDIGO (JJOO-E…) -->
+        <div class="glass-panel">
+            <h6 class="fw-bold text-dark">{t['error_log_title']}</h6>
+            <p class="small text-secondary mb-2">{t['error_log_desc']}</p>
+            <pre id="error-log" class="small text-dark" style="white-space:pre-wrap; background:#f8f9fa; border:2px solid #ddd; border-radius:10px; padding:10px; min-height:44px;"></pre>
+            <button class="btn btn-dark w-100" onclick="window.app.copyErrorLog()">{t['error_log_copy']}</button>
+            <button class="btn btn-outline w-100 mt-2" onclick="window.app.clearErrorLog()">{t['error_log_clear']}</button>
+            <div id="error-log-msg" class="small mt-2 fw-bold"></div>
+        </div>
     </section>
 
     <!-- SECCIÓN RUTA DE MISIONES CON EL BOTÓN DEL TEMPORIZADOR -->

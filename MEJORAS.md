@@ -107,3 +107,38 @@ Los códigos en claro los tiene el profesor fuera del repo.
   pueden cambiar regenerando sus hashes.
 - Sin internet no hay Streamlit Cloud, mapa ni fuentes externas
   (ver plan en el punto 9).
+
+## Corrección 13 dic 2026: misiones vacías en Streamlit + códigos de error
+
+En vivo, la sección de misiones salía vacía con el aviso de «petit
+souci technique». Causa raíz reproducida en Chromium real: en el
+iframe de Streamlit (`about:srcdoc`, origen nulo),
+`history.pushState(...)` lanza `SecurityError`, y en `nav()` esa
+llamada iba **antes** de pintar la pantalla, así que abortaba la
+navegación con la vista ya cambiada pero sin renderizar (misiones,
+diario, etc.). Arreglo: cada pantalla se pinta primero (con su propio
+try/catch) y el historial va después protegido; si el iframe no lo
+permite, simplemente no hay historial y la app sigue igual.
+
+Además:
+
+- Las **6 misiones se ven siempre**, también bloqueadas por capítulo
+  o pendientes de código: tarjeta numerada («Misión 1 de 6»), título,
+  objetivo, ODS, pasos, «🔑 Esperando el código del profesor» y dónde
+  meterlo (tocar la misión). Si los datos guardados vinieran vacíos o
+  corruptos, se reconstruyen desde las definiciones conservando lo
+  completado.
+- **Códigos de error JJOO-E…** en el aviso al alumno y registro local
+  consultable/copiable en Perfil → Registro de errores. Catálogo en
+  `ERRORES.md`.
+- Selector de idioma de la barra lateral generado desde las claves de
+  `translations` (Français / Español / **English** siempre), con voz
+  en-GB al elegir inglés.
+- Capa de guardado local única (`storageGet/Set/Remove`,
+  `loadAllStudents/saveAllStudents` por alumno) con reserva en memoria
+  si el navegador niega `localStorage`, preparada para enchufar
+  sincronización (p. ej. Firebase) más adelante sin cambiar la UI.
+  Firebase **no** está integrado todavía.
+- «Carte Élève»: la barra lateral Python no conoce el perfil creado en
+  la app; ahora pide escribir el mismo nombre (con nota traducida) en
+  vez de mostrar «Athlète» como si fuera el alumno.

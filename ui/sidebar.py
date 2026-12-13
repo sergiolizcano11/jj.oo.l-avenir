@@ -40,8 +40,9 @@ def _configured_password():
 def render_sidebar():
     class_state = get_class_state()
     with st.sidebar:
+        # Opciones desde translations: Français, Español y English siempre
         st.selectbox("🌐 Langue / Idioma / Language",
-                     ["Français", "Español", "English"], key='lang')
+                     list(translations.keys()), key='lang')
         t = translations.get(st.session_state.lang, translations['Français'])
 
         st.title(t['tools'])
@@ -68,7 +69,11 @@ def render_sidebar():
         st.divider()
 
         st.markdown(f"### {t.get('card', 'Carte')}")
-        player_name = st.text_input(t.get('name', 'Nom'), "Athlète")
+        # La barra lateral Python no conoce el perfil creado en el iframe JS:
+        # el alumno escribe aquí el mismo nombre para su carnet/diploma.
+        st.caption(t.get('card_name_note', ''))
+        player_name = st.text_input(t.get('name', 'Nom'), "",
+                                    placeholder="Athlète").strip() or "Athlète"
         player_trait = st.selectbox(t.get('trait', 'Atout'), t.get('traits', []))
 
         col_pdf1, col_pdf2 = st.columns(2)
@@ -101,6 +106,7 @@ def render_sidebar():
             else:
                 st.warning(t['prof_default_warn'])
             st.caption(t['class_state_note'])
+            st.caption(t.get('teacher_error_note', ''))
 
             # CONTROLES DEL PROFESOR (compartidos con toda la clase)
             col1, col2, col3 = st.columns([1, 2, 1])
