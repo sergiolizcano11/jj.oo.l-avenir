@@ -165,19 +165,25 @@ _JS_TEMPLATE = r'''
     const _memoryStore = {};
     let _storageWarned = false;
     function storageGet(key) {
-        try { return localStorage.getItem(key); }
-        catch (e) { return Object.prototype.hasOwnProperty.call(_memoryStore, key) ? _memoryStore[key] : null; }
+        // Espejo en memoria: si localStorage está particionado/denegado
+        // en el iframe, lo escrito en esta sesión se lee igual.
+        try {
+            const v = localStorage.getItem(key);
+            if (v !== null) { _memoryStore[key] = v; return v; }
+        } catch (e) { /* se usa el espejo */ }
+        return Object.prototype.hasOwnProperty.call(_memoryStore, key) ? _memoryStore[key] : null;
     }
     function storageSet(key, value) {
+        _memoryStore[key] = String(value);
         try { localStorage.setItem(key, value); return true; }
         catch (e) {
-            _memoryStore[key] = String(value);
             if (!_storageWarned) { _storageWarned = true; reportError("JJOO-E201", "guardado-local", e); }
             return false;
         }
     }
     function storageRemove(key) {
-        try { localStorage.removeItem(key); } catch (e) { delete _memoryStore[key]; }
+        delete _memoryStore[key];
+        try { localStorage.removeItem(key); } catch (e) {}
     }
     // Catálogo estable de códigos de error (ver ERRORES.md):
     // E101 misiones · E102 navegación · E201 guardado local ·
@@ -270,6 +276,18 @@ _JS_TEMPLATE = r'''
         return /^JO[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}$/.test(canonicalRecoveryCode(code));
     }
     function recoveryHash(code) { return sha256Sync(canonicalRecoveryCode(code)); }
+    function formatRecoveryCode(code) {
+        const c = canonicalRecoveryCode(code);
+        return isValidRecoveryCode(c) ? "JO-" + c.slice(2, 6) + "-" + c.slice(6) : null;
+    }
+    // Copia del progreso SIN campos locales (el código de recuperación
+    // nunca va a la nube ni dentro del progreso exportado).
+    function publicProgress(data) {
+        const copy = JSON.parse(JSON.stringify(data || {}));
+        delete copy._recoveryCode;
+        return copy;
+    }
+    function cloneData(data) { return JSON.parse(JSON.stringify(data)); }
 
     window.app = {
         currentChapter: __CHAPTER__,
@@ -284,7 +302,8 @@ _JS_TEMPLATE = r'''
             user: { sprite: "", name: "", trait: "", xp: 0, usedCodes: [], myVote: "",
                     unlockedSpecials: [], arcadeDone: [], legendShown: false },
             missions: MISSION_DEFS.map(m => Object.assign({}, m, { completed: false })),
-            journal: [], mapPins: {}, updatedAt: null
+            journal: [], mapPins: {}, updatedAt: null,
+            _recoveryCode: null // solo local: nunca a la nube ni al exportar
         }),
 
         // Migración: datos antiguos sin code/odd/desc, códigos en base64, etc.
@@ -311,7 +330,8 @@ _JS_TEMPLATE = r'''
                 missions: MISSION_DEFS.map(m => Object.assign({}, m, { completed: !!completedById[m.id] })),
                 journal: Array.isArray(data.journal) ? data.journal : [],
                 mapPins: (data.mapPins && typeof data.mapPins === "object") ? data.mapPins : {},
-                updatedAt: (typeof data.updatedAt === "string") ? data.updatedAt : null
+                updatedAt: (typeof data.updatedAt === "string") ? data.updatedAt : null,
+                _recoveryCode: formatRecoveryCode(data._recoveryCode)
             };
         },
 
@@ -331,18 +351,59 @@ _JS_TEMPLATE = r'''
                     }
                 } catch (e) { console.warn("Migración:", e); }
             }
-            Object.keys(students).forEach(k => { students[k] = window.app.normalizeData(students[k]); });
+            // Deduplicar: versiones anteriores podían guardar el mismo
+            // alumno bajo varias claves (al cambiar de alumno se
+            // reutilizaba su objeto) y salían chips duplicados, cada
+            // uno con su propio código. Se fusionan en la clave
+            // canónica del nombre conservando progreso y código.
+            const codesMap = loadRecoveryCodes();
+            const deduped = {};
+            Object.keys(students).forEach(k => {
+                const data = window.app.normalizeData(students[k]);
+                if (!data._recoveryCode && codesMap[k]) {
+                    data._recoveryCode = formatRecoveryCode(codesMap[k]);
+                }
+                const canon = data.user.name ? normalizeNameKey(data.user.name) : k;
+                if (deduped[canon]) {
+                    const merged = window.app.mergeProgress(deduped[canon], data);
+                    merged._recoveryCode = deduped[canon]._recoveryCode
+                        || data._recoveryCode || formatRecoveryCode(codesMap[canon]);
+                    deduped[canon] = merged;
+                } else {
+                    if (!data._recoveryCode && codesMap[canon]) {
+                        data._recoveryCode = formatRecoveryCode(codesMap[canon]);
+                    }
+                    deduped[canon] = data;
+                }
+            });
+            students = deduped;
             window.app.students = students;
+            // Persistir la limpieza y el código dentro del registro del
+            // alumno (misma escritura que el progreso: no se desincroniza
+            // de la clave separada, que queda como espejo).
+            try {
+                saveAllStudents(students, null);
+                const codes = loadRecoveryCodes();
+                Object.keys(students).forEach(k => {
+                    if (students[k]._recoveryCode) codes[k] = students[k]._recoveryCode;
+                });
+                storageSet(RECOVERY_KEY, JSON.stringify(codes));
+            } catch (e) { /* la limpieza se reintenta al guardar */ }
             window.app.currentKey = storageGet(CURRENT_KEY) || null;
+            if (window.app.currentKey && !students[window.app.currentKey]) {
+                // La clave guardada puede ser una duplicada ya fusionada
+                const canon = normalizeNameKey(window.app.currentKey);
+                if (students[canon]) window.app.currentKey = canon;
+            }
             if (window.app.currentKey && students[window.app.currentKey]) {
-                window.app.data = students[window.app.currentKey];
+                window.app.data = cloneData(students[window.app.currentKey]);
             } else if (students["__pending__"]) {
-                window.app.data = students["__pending__"];
+                window.app.data = cloneData(students["__pending__"]);
                 window.app.currentKey = "__pending__";
             } else if (Object.keys(students).length === 1) {
                 // Un solo alumno guardado (p. ej. recién migrado): entrar con él
                 window.app.currentKey = Object.keys(students)[0];
-                window.app.data = students[window.app.currentKey];
+                window.app.data = cloneData(students[window.app.currentKey]);
             } else {
                 window.app.data = window.app.freshData();
                 window.app.currentKey = null;
@@ -359,7 +420,9 @@ _JS_TEMPLATE = r'''
                 if (!(opts && opts.keepUpdatedAt)) {
                     window.app.data.updatedAt = new Date().toISOString();
                 }
-                window.app.students[key] = window.app.data;
+                // Copia profunda: nunca compartir objeto entre claves
+                // (eso duplicaba alumnos al cambiar de uno a otro).
+                window.app.students[key] = cloneData(window.app.data);
                 saveAllStudents(window.app.students, key);
             } catch (e) { reportError("JJOO-E201", "guardado-local", e); }
             window.app.updateUI();
@@ -414,6 +477,7 @@ _JS_TEMPLATE = r'''
         // local; el estado se muestra sin bloquear (JJOO-E203). =====
         _cloudStatus: "local",
         _cloudTimer: null,
+        _cloudQueue: {}, // clave -> foto {code, alias, progress, updatedAt}
         _cloudErrorReportedAt: 0,
         _recoveryVisible: false,
         setCloudStatus: (state) => {
@@ -427,11 +491,11 @@ _JS_TEMPLATE = r'''
             });
         },
         cloudError: (err) => {
-            // Registro silencioso y como mucho una vez cada 5 minutos:
+            // Registro silencioso y como mucho una vez cada 30 segundos:
             // sin toast, la app sigue en local.
             const now = Date.now();
             window.app.setCloudStatus(navigator.onLine ? "local" : "offline");
-            if (now - window.app._cloudErrorReportedAt < 300000) return;
+            if (now - window.app._cloudErrorReportedAt < 30000) return;
             window.app._cloudErrorReportedAt = now;
             reportError("JJOO-E203", "sincronizacion-nube", err, { silent: true });
         },
@@ -444,10 +508,22 @@ _JS_TEMPLATE = r'''
         ensureRecoveryCode: (showIfNew) => {
             const key = window.app.currentKey;
             if (!key || key === "__pending__" || !window.app.data.user.name) return null;
-            let code = getRecoveryCode(key);
-            if (!code) {
-                code = generateRecoveryCode();
-                setRecoveryCode(key, code);
+            // Un único código estable: primero el guardado dentro del
+            // registro del alumno, después el espejo de la clave
+            // separada (migración). Solo se genera si no hay ninguno,
+            // y se persiste ANTES de mostrarlo o subir nada, para que
+            // modal, perfil y nube usen siempre el mismo.
+            let code = formatRecoveryCode(window.app.data._recoveryCode)
+                || formatRecoveryCode(getRecoveryCode(key));
+            const isNew = !code;
+            if (isNew) code = generateRecoveryCode();
+            if (window.app.data._recoveryCode !== code) {
+                window.app.data._recoveryCode = code;
+                window.app.students[key] = cloneData(window.app.data);
+                saveAllStudents(window.app.students, key);
+            }
+            if (getRecoveryCode(key) !== code) setRecoveryCode(key, code);
+            if (isNew) {
                 if (showIfNew) {
                     const el = document.getElementById('recovery-new-code');
                     if (el) el.innerText = code;
@@ -462,7 +538,8 @@ _JS_TEMPLATE = r'''
         renderRecoveryCode: () => {
             const el = document.getElementById('recovery-code-display');
             if (!el) return;
-            const code = getRecoveryCode(window.app.currentKey);
+            const code = formatRecoveryCode(window.app.data && window.app.data._recoveryCode)
+                || formatRecoveryCode(getRecoveryCode(window.app.currentKey));
             el.innerText = code
                 ? (window.app._recoveryVisible ? code : "••••-••••-••••")
                 : "—";
@@ -493,24 +570,57 @@ _JS_TEMPLATE = r'''
         },
         scheduleCloudSave: () => {
             if (!window.app.data || !window.app.data.user.name) return;
-            clearTimeout(window.app._cloudTimer);
-            window.app._cloudTimer = setTimeout(() => window.app.pushCloud(), 1200);
-        },
-        pushCloud: async () => {
             const key = window.app.currentKey;
-            const code = getRecoveryCode(key) || window.app.ensureRecoveryCode(false);
-            if (!code || !window.app.data.user.name) return;
+            const code = formatRecoveryCode(window.app.data._recoveryCode)
+                || formatRecoveryCode(getRecoveryCode(key));
+            if (!key || !code) return;
+            // Foto del alumno AHORA, con su código: si luego se cambia
+            // de alumno, la subida pendiente sigue siendo de este y
+            // bajo su código (antes un único temporizador leía el
+            // alumno actual al ejecutarse y el código del modal podía
+            // no llegar a escribirse nunca en la nube).
+            window.app._cloudQueue[key] = {
+                code: code,
+                alias: String(window.app.data.user.name).slice(0, 60),
+                progress: publicProgress(window.app.data),
+                updatedAt: window.app.data.updatedAt || new Date().toISOString()
+            };
+            window.app.setCloudStatus(navigator.onLine ? "syncing" : "offline");
+            clearTimeout(window.app._cloudTimer);
+            window.app._cloudTimer = setTimeout(() => window.app.flushCloudQueue(), 1200);
+        },
+        flushCloudQueue: async () => {
+            const queue = window.app._cloudQueue;
+            window.app._cloudQueue = {};
+            for (const key of Object.keys(queue)) {
+                await window.app.pushCloud(queue[key]);
+            }
+        },
+        pushCloud: async (snapshot) => {
+            if (!snapshot) { // compatibilidad: foto del alumno actual
+                const code = window.app.ensureRecoveryCode(false);
+                if (!code || !window.app.data.user.name) return;
+                snapshot = {
+                    code: code,
+                    alias: String(window.app.data.user.name).slice(0, 60),
+                    progress: publicProgress(window.app.data),
+                    updatedAt: window.app.data.updatedAt || new Date().toISOString()
+                };
+            }
             if (!window.__joCloud) {
                 window.app.cloudError(new Error("Firebase SDK no cargado"));
                 return;
             }
-            const progress = JSON.parse(JSON.stringify(window.app.data));
-            const result = await window.__joCloud.push(recoveryHash(code), {
-                alias: String(window.app.data.user.name).slice(0, 60),
-                progress: progress,
-                updatedAt: window.app.data.updatedAt || new Date().toISOString()
+            const result = await window.__joCloud.push(recoveryHash(snapshot.code), {
+                alias: snapshot.alias,
+                progress: snapshot.progress,
+                updatedAt: snapshot.updatedAt
             });
-            if (result.status === "unavailable") window.app.cloudError(result.error);
+            if (result.status === "unavailable" || result.status === "queued") {
+                // En cola o fallida: nunca «guardado»; queda registrado.
+                window.app.cloudError(result.error
+                    || new Error("Escritura en la nube en cola sin confirmar"));
+            }
         },
         // Fusión local/nube: gana el más reciente en datos de perfil,
         // pero nunca se pierde lo ya conseguido (XP máximo, misiones
@@ -545,25 +655,29 @@ _JS_TEMPLATE = r'''
                 missions: MISSION_DEFS.map(m => Object.assign({}, m, { completed: !!completed[m.id] })),
                 journal: journal,
                 mapPins: Object.assign({}, other.mapPins, base.mapPins),
-                updatedAt: [a.updatedAt, b.updatedAt].filter(Boolean).sort().pop() || null
+                updatedAt: [a.updatedAt, b.updatedAt].filter(Boolean).sort().pop() || null,
+                _recoveryCode: a._recoveryCode || b._recoveryCode || null
             };
             return merged;
         },
         pullCloud: async () => {
             const key = window.app.currentKey;
-            const code = getRecoveryCode(key);
+            const code = formatRecoveryCode(window.app.data._recoveryCode)
+                || formatRecoveryCode(getRecoveryCode(key));
             if (!code || !window.__joCloud || !window.app.data.user.name) return;
             const result = await window.__joCloud.pull(recoveryHash(code));
             if (result.status === "ok" && result.data && result.data.progress) {
-                const before = JSON.stringify(window.app.data);
+                const before = JSON.stringify(publicProgress(window.app.data));
+                const localCode = window.app.data._recoveryCode;
                 window.app.data = window.app.mergeProgress(window.app.data, result.data.progress);
+                window.app.data._recoveryCode = formatRecoveryCode(localCode) || code;
                 window.app.selectedSprite = window.app.data.user.sprite || window.app.selectedSprite;
                 window.app.selectedTrait = window.app.data.user.trait || window.app.selectedTrait;
                 window.app.saveData({ keepUpdatedAt: true, skipCloud: true });
                 window.app.renderAvatars(); window.app.renderTraits();
                 window.app.renderJournal(); window.app.renderNominees();
                 window.app.restoreMapPins(); window.app.renderRecoveryCode();
-                if (JSON.stringify(window.app.data) !== before) window.app.scheduleCloudSave();
+                if (JSON.stringify(publicProgress(window.app.data)) !== before) window.app.scheduleCloudSave();
                 else window.app.setCloudStatus(navigator.onLine ? "saved" : "offline");
             } else if (result.status === "not-found") {
                 window.app.scheduleCloudSave(); // primera subida de este alumno
@@ -584,7 +698,11 @@ _JS_TEMPLATE = r'''
             window.app.setCloudStatus("syncing");
             const result = await window.__joCloud.pull(recoveryHash(formatted));
             if (result.status === "not-found") {
-                window.app.setCloudStatus(navigator.onLine ? "saved" : "offline");
+                // No decir «guardado» si la nube no tiene ese código.
+                window.app.setCloudStatus(navigator.onLine ? "local" : "offline");
+                reportError("JJOO-E203", "recuperacion-nube",
+                    new Error("Sin documento en la nube para el código introducido"),
+                    { silent: true });
                 return show(TEXTS.recovery_not_found, false);
             }
             if (result.status !== "ok" || !result.data || !result.data.progress) {
@@ -598,6 +716,8 @@ _JS_TEMPLATE = r'''
             window.app.data = existing
                 ? window.app.mergeProgress(existing, cloudData) : cloudData;
             window.app.currentKey = key;
+            // El código usado para recuperar es EL código de este alumno
+            window.app.data._recoveryCode = formatted;
             setRecoveryCode(key, formatted);
             window.app.selectedSprite = window.app.data.user.sprite || "";
             window.app.selectedTrait = window.app.data.user.trait || "";
@@ -822,7 +942,7 @@ _JS_TEMPLATE = r'''
 
         loadStudent: (key) => {
             if (!window.app.students[key]) return;
-            window.app.data = window.app.normalizeData(window.app.students[key]);
+            window.app.data = cloneData(window.app.normalizeData(window.app.students[key]));
             window.app.currentKey = key;
             window.app.selectedSprite = window.app.data.user.sprite || "";
             window.app.selectedTrait = window.app.data.user.trait || "";
@@ -838,15 +958,28 @@ _JS_TEMPLATE = r'''
 
         changeStudent: () => {
             window.app.saveData();
+            // Alumno nuevo desde cero: reutilizar el objeto del anterior
+            // duplicaba alumnos y cruzaba sus códigos de recuperación.
+            window.app.data = window.app.freshData();
+            window.app.currentKey = null;
+            window.app.selectedSprite = ""; window.app.selectedTrait = "";
+            window.app._recoveryVisible = false;
             const nameField = document.getElementById('player-name');
             if (nameField) nameField.value = "";
+            window.app.renderAvatars(); window.app.renderTraits();
+            window.app.renderExistingStudents(); window.app.renderRecoveryCode();
             window.app.nav('login');
         },
 
         resetCurrentStudent: () => {
             if (!confirm(TEXTS.reset_confirm)) return;
             const key = window.app.currentKey;
-            if (key) delete window.app.students[key];
+            if (key) {
+                delete window.app.students[key];
+                const codes = loadRecoveryCodes();
+                delete codes[key];
+                storageSet(RECOVERY_KEY, JSON.stringify(codes));
+            }
             window.app.data = window.app.freshData();
             window.app.currentKey = null;
             window.app.selectedSprite = ""; window.app.selectedTrait = "";
@@ -907,12 +1040,19 @@ _JS_TEMPLATE = r'''
             const pendingUnlocks = window.app.data.user.unlockedSpecials || [];
             if (window.app.students[key] && window.app.currentKey !== key) {
                 // Alumno ya existente en este dispositivo: recuperar su progreso
-                window.app.data = window.app.normalizeData(window.app.students[key]);
+                window.app.data = cloneData(window.app.normalizeData(window.app.students[key]));
                 pendingUnlocks.forEach(id => {
                     if (!window.app.data.user.unlockedSpecials.includes(id)) {
                         window.app.data.user.unlockedSpecials.push(id);
                     }
                 });
+            } else if (!window.app.students[key]
+                       && window.app.currentKey && window.app.currentKey !== "__pending__"
+                       && window.app.currentKey !== key) {
+                // Nombre nuevo tras otro alumno: empezar de cero, no
+                // heredar su objeto (duplicados y códigos cruzados).
+                window.app.data = window.app.freshData();
+                window.app.data.user.unlockedSpecials = pendingUnlocks.slice();
             }
             window.app.data.user.name = name;
             window.app.data.user.sprite = window.app.selectedSprite;
@@ -929,7 +1069,7 @@ _JS_TEMPLATE = r'''
 
         // --- Exportar / importar progreso (código copiable) ---
         exportProgress: () => {
-            const json = JSON.stringify(window.app.data);
+            const json = JSON.stringify(publicProgress(window.app.data));
             const bytes = new TextEncoder().encode(json);
             let binary = "";
             bytes.forEach(b => { binary += String.fromCharCode(b); });
@@ -968,6 +1108,7 @@ _JS_TEMPLATE = r'''
                 const json = new TextDecoder().decode(bytes);
                 if (sha256Sync(json).slice(0, 10) !== checksum) return fail();
                 const imported = window.app.normalizeData(JSON.parse(json));
+                imported._recoveryCode = null; // el código nunca viaja en la exportación
                 if (!imported.user.name) return fail();
                 window.app.data = imported;
                 window.app.selectedSprite = imported.user.sprite || "";

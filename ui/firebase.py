@@ -39,7 +39,7 @@ _FIREBASE_TEMPLATE = r'''
              browserLocalPersistence, inMemoryPersistence }
         from "https://www.gstatic.com/firebasejs/__SDK_VERSION__/firebase-auth.js";
     import { initializeFirestore, getFirestore, persistentLocalCache,
-             persistentMultipleTabManager, doc, getDoc, setDoc,
+             persistentMultipleTabManager, doc, getDoc, getDocFromServer, setDoc,
              addDoc, collection, serverTimestamp }
         from "https://www.gstatic.com/firebasejs/__SDK_VERSION__/firebase-firestore.js";
 
@@ -108,7 +108,9 @@ _FIREBASE_TEMPLATE = r'''
             }
             if (!auth.currentUser) await signInAnonymously(auth);
             authReady = true;
-            setStatus(navigator.onLine ? "saved" : "offline");
+            // Tener sesión NO es haber guardado: «guardado» solo tras
+            // escritura confirmada en el servidor (ver push/pull).
+            setStatus(navigator.onLine ? "syncing" : "offline");
             flushPendingErrors();
             try {
                 if (window.app && window.app.cloudReady) window.app.cloudReady();
@@ -137,17 +139,36 @@ _FIREBASE_TEMPLATE = r'''
         push: async (hash, payload) => {
             await ready;
             if (!authReady || !db) return { status: "unavailable", error: initError };
+            const ref = doc(db, "students", hash);
+            const write = setDoc(ref, Object.assign({}, payload, {
+                appVersion: APP_VERSION,
+                schemaVersion: 1,
+                serverUpdatedAt: serverTimestamp()
+            }));
+            // Si la escritura tarda o queda en cola offline, su
+            // resolución tardía actualiza el indicador (y un rechazo
+            // tardío se registra como JJOO-E203, no se traga).
+            write.then(() => { if (navigator.onLine) setStatus("saved"); },
+                       (err) => { setStatus(navigator.onLine ? "local" : "offline");
+                                  reportCloudError(err); });
+            if (!navigator.onLine) { setStatus("offline"); return { status: "queued" }; }
+            setStatus("syncing");
             try {
-                const write = setDoc(doc(db, "students", hash), Object.assign({}, payload, {
-                    appVersion: APP_VERSION,
-                    schemaVersion: 1,
-                    serverUpdatedAt: serverTimestamp()
-                }));
-                write.catch(() => {}); // el resultado se gestiona abajo
-                if (!navigator.onLine) { setStatus("offline"); return { status: "queued" }; }
-                setStatus("syncing");
                 const result = await withTimeout(write, 8000);
-                if (result && result.__timeout) { setStatus("offline"); return { status: "queued" }; }
+                if (result && result.__timeout) {
+                    setStatus("offline");
+                    return { status: "queued",
+                             error: new Error("Escritura sin confirmar en 8 s") };
+                }
+                // Confirmación real: leer del servidor (no de la caché)
+                // y comprobar que el documento existe con este updatedAt.
+                const snap = await withTimeout(getDocFromServer(ref), 8000);
+                if (!snap || snap.__timeout || !snap.exists()
+                    || snap.data().updatedAt !== payload.updatedAt) {
+                    setStatus("offline");
+                    return { status: "queued",
+                             error: new Error("Escritura no confirmada en el servidor") };
+                }
                 setStatus("saved");
                 return { status: "saved" };
             } catch (err) {
@@ -160,7 +181,19 @@ _FIREBASE_TEMPLATE = r'''
             await ready;
             if (!authReady || !db) return { status: "unavailable", error: initError };
             try {
-                const snap = await withTimeout(getDoc(doc(db, "students", hash)), 8000);
+                // Leer del servidor: la caché local puede decir
+                // «no existe» de un documento recién creado en otro
+                // aparato. Sin conexión, solo vale la caché si existe;
+                // si no, es «no disponible», nunca un falso no-encontrado.
+                let snap;
+                if (navigator.onLine) {
+                    snap = await withTimeout(getDocFromServer(doc(db, "students", hash)), 8000);
+                } else {
+                    snap = await withTimeout(getDoc(doc(db, "students", hash)), 8000);
+                    if (snap && !snap.__timeout && !snap.exists()) {
+                        return { status: "unavailable", error: new Error("offline") };
+                    }
+                }
                 if (snap && snap.__timeout) return { status: "unavailable", error: new Error("timeout") };
                 if (!snap.exists()) return { status: "not-found" };
                 return { status: "ok", data: snap.data() };

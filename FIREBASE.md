@@ -109,3 +109,27 @@ unidos, diario unido sin duplicar.
 - Sin internet no hay Streamlit Cloud ni primera carga de la app;
   la nube protege el progreso entre sesiones y ante cortes una vez
   cargada, no convierte la app en una app offline completa.
+
+## Corrección 13-12-2026: recuperación con código
+
+En la primera verificación en vivo, recuperar con el código del
+modal devolvía «sin progreso encontrado» y el código del perfil no
+coincidía con el del modal, con alumnos duplicados en el aparato.
+Causa: al cambiar de alumno se reutilizaba el objeto del anterior
+(el mismo alumno quedaba guardado bajo varias claves, cada una con
+su código), un único temporizador de subida leía el alumno actual
+al ejecutarse (la subida del código mostrado podía no escribirse
+nunca) y el indicador decía «guardado en la nube» solo por tener
+sesión anónima, sin confirmación de escritura.
+
+Corrección: el código de recuperación vive dentro del registro
+local del alumno (misma escritura que su progreso; nunca va a la
+nube ni a la exportación) y es único y estable entre modal, perfil
+y nube; los duplicados antiguos se fusionan al cargar conservando
+progreso y código; cambiar de alumno empieza de cero; cada subida
+lleva una foto del alumno y su código en el momento de programarla;
+«guardado en la nube» solo aparece tras confirmar la escritura
+leyendo el documento del servidor, y si queda en cola o falla se
+muestra el estado real y se registra **JJOO-E203**. La recuperación
+lee del servidor, no de la caché, para no dar falsos
+«no encontrado».

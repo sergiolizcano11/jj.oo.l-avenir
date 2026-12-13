@@ -162,3 +162,12 @@ Auth anónimo), sin romper el funcionamiento local si la nube falla:
   nube como `JJOO-E203` silencioso.
 - Detalle completo, compartimentos, redundancia y pasos para Sergio
   en `FIREBASE.md`.
+
+## Corrección recuperación Firebase (13-12-2026)
+
+Código de recuperación único y estable por alumno (modal = perfil =
+nube, también tras recargar y cambiar de alumno), deduplicación de
+alumnos guardados bajo varias claves, cola de subida por alumno con
+foto de su código, indicador de nube honesto (solo «guardado» tras
+confirmación del servidor; en cola/fallo → estado real + JJOO-E203)
+y recuperación leyendo del servidor. Detalle y causa en FIREBASE.md.
