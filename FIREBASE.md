@@ -209,3 +209,15 @@ instrucciones y sigue disponible importar progresos exportados.
 
 Errores del panel: **JJOO-E402** (lectura) y **JJOO-E403**
 (archivar/borrar), ver `ERRORES.md`.
+
+### Modo demostración y Firebase (bloque 3)
+
+En modo demostración (`?demo=1` o botón de la zona principal)
+Firebase no se lee ni se escribe: ni siquiera se carga su script en
+la app del alumno, el panel del profesor muestra la clase de
+ejemplo `DEMO-2ESO` sin usar la cuenta de servicio, y archivar/
+borrar/cargar quedan desactivados. Es la forma segura de enseñar la
+app al tribunal sin exponer ni arriesgar datos reales. Al salir de
+la demo, todo vuelve al estado anterior. Límite honesto: la app web
+necesita cargarse una vez con internet; la demo precargada ya no
+depende de Firebase. Plan B: guía PDF y capturas/vídeo.

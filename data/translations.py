@@ -390,6 +390,68 @@ translations = {
     }
 }
 
+
+# --- Bloque 3: modo demostración tribunal (ui/demo.py) ---
+# Mismas claves en los tres idiomas (paridad comprobada en tests).
+_DEMO_TEXTS = {
+    'Français': {
+        'demo_enter': "🎬 Mode démo (tribunal)",
+        'demo_enter_help': "Classe d'exemple DEMO-2ESO, sans Firebase ni données réelles. Idéal pour présenter l'app en 5 minutes.",
+        'demo_banner': "🎬 MODE DÉMO — données d'exemple, rien n'est lu ni écrit dans Firebase et aucun élève réel n'est touché.",
+        'demo_exit': "🚪 Quitter la démo",
+        'demo_guide_title': "🎤 Guide de présentation (7 étapes, ~5 min)",
+        'demo_guide_open': "Afficher le guide", 'demo_guide_close': "Masquer le guide",
+        'demo_prev': "⬅️ Précédent", 'demo_next': "Suivant ➡️",
+        'demo_step_of': "Étape {n} sur {total}",
+        'demo_panel_title': "👩‍🏫 Panel de clase (DEMO)",
+        'demo_panel_desc': "Clase de ejemplo DEMO-2ESO con alias por número de lista. En la app real este panel lee Firebase tras tu contraseña; aquí no se lee ni se escribe nada real.",
+        'demo_analytics_title': "📊 Erreurs fréquentes (DEMO)",
+        'demo_excel': "📥 Excel DEMO", 'demo_pdf': "📊 PDF DEMO",
+        'demo_disabled_note': "En mode démo, charger Firebase, archiver ou borrar quedan desactivados: no hay datos reales que tocar.",
+        'demo_cloud_status': "🎬 Mode démo : sans Firebase, rien n'est sauvegardé",
+        'demo_action_blocked': "Mode démo : cette action réelle est désactivée pour protéger les données des élèves.",
+        'demo_offline_note': "La app web necesita cargarse una vez con internet; una vez cargada, la demo no depende de Firebase. Plan B: guía PDF y capturas/vídeo precargados.",
+    },
+    'Español': {
+        'demo_enter': "🎬 Modo demostración (tribunal)",
+        'demo_enter_help': "Clase de ejemplo DEMO-2ESO, sin Firebase ni datos reales. Ideal para enseñar la app en 5 minutos.",
+        'demo_banner': "🎬 MODO DEMOSTRACIÓN — datos de ejemplo: no se lee ni se escribe nada en Firebase y no se toca ningún alumno real.",
+        'demo_exit': "🚪 Salir de la demostración",
+        'demo_guide_title': "🎤 Guion de presentación (7 pasos, ~5 min)",
+        'demo_guide_open': "Mostrar el guion", 'demo_guide_close': "Ocultar el guion",
+        'demo_prev': "⬅️ Anterior", 'demo_next': "Siguiente ➡️",
+        'demo_step_of': "Paso {n} de {total}",
+        'demo_panel_title': "👩‍🏫 Panel de clase (DEMO)",
+        'demo_panel_desc': "Clase de ejemplo DEMO-2ESO con alias por número de lista. En la app real este panel lee Firebase tras tu contraseña; aquí no se lee ni se escribe nada real.",
+        'demo_analytics_title': "📊 Errores frecuentes (DEMO)",
+        'demo_excel': "📥 Excel DEMO", 'demo_pdf': "📊 PDF DEMO",
+        'demo_disabled_note': "En modo demostración, cargar Firebase, archivar o borrar quedan desactivados: no hay datos reales que tocar.",
+        'demo_cloud_status': "🎬 Modo demostración: sin Firebase, no se guarda nada",
+        'demo_action_blocked': "Modo demostración: esta acción real está desactivada para proteger los datos del alumnado.",
+        'demo_offline_note': "La app web necesita cargarse una vez con internet; una vez cargada, la demo no depende de Firebase. Plan B: guía PDF y capturas/vídeo precargados.",
+    },
+    'English': {
+        'demo_enter': "🎬 Demo mode (exam board)",
+        'demo_enter_help': "Example class DEMO-2ESO, with no Firebase and no real data. Ideal for presenting the app in 5 minutes.",
+        'demo_banner': "🎬 DEMO MODE — example data: nothing is read from or written to Firebase and no real student is touched.",
+        'demo_exit': "🚪 Exit demo",
+        'demo_guide_title': "🎤 Presentation guide (7 steps, ~5 min)",
+        'demo_guide_open': "Show the guide", 'demo_guide_close': "Hide the guide",
+        'demo_prev': "⬅️ Previous", 'demo_next': "Next ➡️",
+        'demo_step_of': "Step {n} of {total}",
+        'demo_panel_title': "👩‍🏫 Class panel (DEMO)",
+        'demo_panel_desc': "Example class DEMO-2ESO with list-number aliases. In the real app this panel reads Firebase behind your password; here nothing real is read or written.",
+        'demo_analytics_title': "📊 Frequent errors (DEMO)",
+        'demo_excel': "📥 DEMO Excel", 'demo_pdf': "📊 DEMO PDF",
+        'demo_disabled_note': "In demo mode, loading Firebase, archiving or deleting are disabled: there is no real data to touch.",
+        'demo_cloud_status': "🎬 Demo mode: no Firebase, nothing is saved",
+        'demo_action_blocked': "Demo mode: this real action is disabled to protect student data.",
+        'demo_offline_note': "The web app needs to load once with internet; once loaded, the demo does not depend on Firebase. Plan B: the PDF guide plus preloaded screenshots/video.",
+    },
+}
+for _lang, _texts in _DEMO_TEXTS.items():
+    translations[_lang].update(_texts)
+
 # Idioma del lector de voz (gTTS en la barra lateral)
 def get_tts_lang(lang_choice):
     return {'Español': 'es', 'English': 'en'}.get(lang_choice, 'fr')

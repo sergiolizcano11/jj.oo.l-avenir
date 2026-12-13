@@ -27,6 +27,7 @@ iframe de la app), por eso se consulta desde el perfil del alumno.
 | `JJOO-E401` | PDF | Fallo al generar el portfolio PDF |
 | `JJOO-E402` | Panel del profesor (lectura) | El servidor no pudo leer la clase de Firebase (clave de servicio en Secrets, red o permisos); la app del alumno sigue funcionando |
 | `JJOO-E403` | Panel del profesor (archivar/borrar) | Fallo al archivar o borrar un curso desde el panel; comprobar en Firebase qué documentos cambiaron antes de repetir |
+| `JJOO-E404` | Modo demostración | Fallo o acción real intentada dentro de la demo del tribunal; la demo no toca Firebase ni alumnos reales, salir y volver a entrar suele bastar |
 | `JJOO-E501` | Mapa | Fallo con los pines/mapa |
 | `JJOO-E601` | Chat/diario | Fallo en el coach o el diario |
 | `JJOO-E701` | Arcade | Fallo en un quiz del arcade |

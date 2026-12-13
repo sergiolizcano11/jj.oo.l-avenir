@@ -271,3 +271,62 @@ creando `A07` en dos cursos sin mezclarse, unirse a otra clase
 desde el perfil, 6 misiones y recarga sin errores de página.
 Pendiente: verificación en vivo tras subir, republicar reglas y
 configurar la cuenta de servicio en Secrets.
+
+## Bloque 3: modo demostración para el tribunal (13 dic 2026)
+
+Bloques 1 y 2 cerrados y verificados en vivo por Sergio. Objetivo:
+enseñar la app al tribunal en ~5 minutos sin depender de
+Firebase ni de datos reales, y sin riesgo de tocarlos.
+
+- **Entrada en un clic**: botón «Modo demostración / Mode démo /
+  Demo mode» visible en la zona principal (sin contraseña) y enlace
+  directo con `?demo=1` al final de la URL de la app, que abre ya en
+  demo con la barra lateral desplegada. Salida clara que restaura
+  capítulo/temporizador y el estado anterior.
+- **Aislamiento total**: en demo no se carga el script de Firebase,
+  el atleta de ejemplo vive solo en memoria (no se lee ni se escribe
+  el `localStorage` real), el panel del profesor muestra la clase de
+  ejemplo etiquetada DEMO y cargar Firebase/archivar/borrar/importar
+  progresos/reiniciar quedan desactivados con aviso. Aviso DEMO
+  permanente en la zona principal, en la barra lateral y dentro de
+  la app del alumno; el indicador de nube dice «sin Firebase, no se
+  guarda nada». Capítulo 3 solo para enseñar, sin tocar el capítulo
+  compartido de la clase real.
+- **Clase de ejemplo determinista** (`data/demo.py`): curso
+  `DEMO-2ESO`, 12 alias A01–A12 sin nombres, XP/niveles/misiones/
+  ODS/diario variados y coherentes, errores frecuentes plausibles.
+  Atleta protagonista A07 (DEMO): 320 XP, nivel 4, medallas bronce y
+  plata, misiones 1–2 hechas, próxima misión 3 (ODS 13) esperando
+  código, diario con 3 entradas en francés de nivel ESO.
+- **Guion guiado** dentro de la app: 7 pasos (objetivo JJOO+ODS,
+  atleta/motivación, misión con código, arcade con voz, diario,
+  panel/evaluación, privacidad) con qué pulsar, qué decir en una
+  frase y qué demuestra, en fr/es/en, con siguiente/anterior y
+  ocultar el guion sin salir de demo.
+- **Excel/PDF DEMO** descargables desde el panel demo, etiquetados
+  DEMO también dentro del archivo. Módulos nuevos:
+  `data/demo.py` (datos+guion), `core/demo_state.py` (estado y
+  aislamiento, lógica pura) y `ui/demo.py` (barra, guion y panel).
+  Error nuevo JJOO-E404 (demo) en `ERRORES.md`.
+- **Sin conexión, límite honesto**: la app web de Streamlit necesita
+  cargarse una vez con internet; una vez cargada, la demo no depende
+  de Firebase y funciona aunque fallen los CDN de estilos/iconos
+  (verificado). Plan B para el tribunal: llevar la app precargada y
+  abierta en demo antes de entrar, la guía viva en PDF impresa o en
+  el portátil, y capturas/vídeo de la demo por si la sala no tiene
+  red. No prometer «funciona sin internet» desde cero: no es verdad
+  en una app web.
+
+Verificación local: `py_compile`; paridad 255 claves × fr/es/en y
+guion 7 pasos × 3 idiomas; tests de aislamiento (entrar/salir no
+toca sesión real, `ui/demo.py` no importa la lectura de Firebase,
+datos deterministas, resumen coherente); Excel/PDF DEMO generados y
+leídos de vuelta con etiqueta DEMO; HTML fr/es/en sin script de
+Firebase en demo y `node --check`; Chromium real con un alumno real
+sembrado en el navegador: demo muestra A07/nivel/próxima misión/
+diario/6 misiones, ganar XP y escribir diario solo afecta a la
+memoria, el guardado real queda intacto y al salir el alumno real
+sigue ahí; AppTest de Streamlit: entrar con un clic, recorrer el
+guion, descargas DEMO en el panel y salir. Pendiente: verificación
+en vivo por Sergio tras subir (botón, `?demo=1`, guion, panel DEMO
+y salida sin tocar su clase real).

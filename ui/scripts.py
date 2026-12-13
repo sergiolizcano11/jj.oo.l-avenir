@@ -37,6 +37,7 @@ _TEXT_KEYS = [
     "recovery_restored", "recovery_not_found", "recovery_invalid",
     "recovery_unavailable", "recovery_show", "recovery_hide",
     "class_code_invalid", "class_joined_msg", "class_current", "class_none",
+    "demo_cloud_status", "demo_action_blocked",
 ]
 
 
@@ -44,7 +45,8 @@ def _json_for_js(obj):
     return json.dumps(obj, ensure_ascii=False).replace("</", "<\\/")
 
 
-def build_js_code(t, speech_lang="fr-FR", chapter=1, timer_min=45):
+def build_js_code(t, speech_lang="fr-FR", chapter=1, timer_min=45,
+                  demo_mode=False, demo_data=None):
     missions = [
         {
             "id": i,
@@ -65,6 +67,8 @@ def build_js_code(t, speech_lang="fr-FR", chapter=1, timer_min=45):
     js = js.replace("__MISSIONS__", _json_for_js(missions))
     js = js.replace("__CHAPTER_TITLE__", _json_for_js(t["chap_titles"][int(chapter)]))
     js = js.replace("__HOME_JS__", build_home_js(t))
+    js = js.replace("__DEMO_MODE__", "true" if demo_mode else "false")
+    js = js.replace("__DEMO_DATA__", _json_for_js(demo_data))
     js = js.replace("__CHAPTER__", str(int(chapter)))
     js = js.replace("__TIMER_MIN__", str(int(timer_min)))
     return js
@@ -78,6 +82,11 @@ _JS_TEMPLATE = r'''
     const TEXTS = __TEXTS__;
     const MISSION_DEFS = __MISSIONS__;
     const CHAPTER_TITLE = __CHAPTER_TITLE__;
+    // Bloque 3: modo demostración tribunal. DEMO_MODE aísla todo:
+    // atleta de ejemplo en memoria, sin Firebase (ni se carga su
+    // script), sin escribir localStorage real y sin alumnos reales.
+    const DEMO_MODE = __DEMO_MODE__;
+    const DEMO_DATA = __DEMO_DATA__;
     const STUDENTS_KEY = "jo_avenir_2026_students_v2";
     const CURRENT_KEY = "jo_avenir_2026_current";
     const LEGACY_KEY = "jo_avenir_2026";
@@ -191,6 +200,10 @@ _JS_TEMPLATE = r'''
     const _memoryStore = {};
     let _storageWarned = false;
     function storageGet(key) {
+        // En demo nunca se lee el guardado real del navegador.
+        if (DEMO_MODE) {
+            return Object.prototype.hasOwnProperty.call(_memoryStore, key) ? _memoryStore[key] : null;
+        }
         // Espejo en memoria: si localStorage está particionado/denegado
         // en el iframe, lo escrito en esta sesión se lee igual.
         try {
@@ -201,6 +214,7 @@ _JS_TEMPLATE = r'''
     }
     function storageSet(key, value) {
         _memoryStore[key] = String(value);
+        if (DEMO_MODE) return true; // demo: solo memoria, nada real
         try { localStorage.setItem(key, value); return true; }
         catch (e) {
             if (!_storageWarned) { _storageWarned = true; reportError("JJOO-E201", "guardado-local", e); }
@@ -209,13 +223,14 @@ _JS_TEMPLATE = r'''
     }
     function storageRemove(key) {
         delete _memoryStore[key];
+        if (DEMO_MODE) return; // demo: nunca borrar datos reales
         try { localStorage.removeItem(key); } catch (e) {}
     }
     // Catálogo estable de códigos de error (ver ERRORES.md):
     // E101 misiones · E102 navegación · E201 guardado local ·
     // E202 importar/exportar · E203 sincronización nube (Firebase) ·
     // E301 voz · E401 PDF · E501 mapa ·
-    // E601 chat/diario · E701 arcade · E801 avatares/códigos · E900 otro
+    // E404 demo · E601 chat/diario · E701 arcade · E801 avatares/códigos · E900 otro
     function inferErrorCode(text) {
         const t = String(text || "").toLowerCase();
         if (/renderpath|mission/.test(t)) return "JJOO-E101";
@@ -229,6 +244,7 @@ _JS_TEMPLATE = r'''
         if (/chat|journal|diario|mood/.test(t)) return "JJOO-E601";
         if (/quiz|game|arcade|question/.test(t)) return "JJOO-E701";
         if (/avatar|sprite|special|secret|code/.test(t)) return "JJOO-E801";
+        if (/demo|demostracion|demonstration/.test(t)) return "JJOO-E404";
         return "JJOO-E900";
     }
     function reportError(code, zone, err, opts) {
@@ -243,12 +259,15 @@ _JS_TEMPLATE = r'''
             try { log = JSON.parse(storageGet(ERRORS_KEY) || "[]") || []; } catch (e) { log = []; }
             log.push(entry);
             if (log.length > 50) log = log.slice(-50);
-            try { localStorage.setItem(ERRORS_KEY, JSON.stringify(log)); }
-            catch (e) { _memoryStore[ERRORS_KEY] = JSON.stringify(log); }
+            if (DEMO_MODE) { _memoryStore[ERRORS_KEY] = JSON.stringify(log); }
+            else {
+                try { localStorage.setItem(ERRORS_KEY, JSON.stringify(log)); }
+                catch (e) { _memoryStore[ERRORS_KEY] = JSON.stringify(log); }
+            }
             console.error("[" + finalCode + "]", zone, err);
             // Copia en la nube (colección errors, sin datos personales);
             // el módulo Firebase ignora los E203 para no inundar.
-            try { if (window.__joCloud) window.__joCloud.logError(entry); } catch (e) {}
+            try { if (!DEMO_MODE && window.__joCloud) window.__joCloud.logError(entry); } catch (e) {}
             const toast = document.getElementById('error-toast');
             if (toast && typeof TEXTS !== "undefined" && !(opts && opts.silent)) {
                 toast.innerText = TEXTS.error_toast + " (" + finalCode + ")";
@@ -404,6 +423,19 @@ _JS_TEMPLATE = r'''
         },
 
         loadStudents: () => {
+            if (DEMO_MODE) {
+                // Atleta de ejemplo en memoria; los alumnos reales de
+                // este navegador ni se leen ni se mezclan.
+                const demo = window.app.normalizeData(cloneData(DEMO_DATA));
+                const key = studentKey(demo.user.name, demo.user.classCode);
+                window.app.students = {};
+                window.app.students[key] = cloneData(demo);
+                window.app.currentKey = key;
+                window.app.data = cloneData(demo);
+                window.app.selectedSprite = demo.user.sprite || "";
+                window.app.selectedTrait = demo.user.trait || "";
+                return;
+            }
             let students = {};
             students = loadAllStudents();
             if (!Object.keys(students).length) {
@@ -461,6 +493,15 @@ _JS_TEMPLATE = r'''
         },
 
         saveData: (opts) => {
+            if (DEMO_MODE) {
+                // Solo memoria: XP/misiones/diario de la demo no se
+                // guardan en el navegador ni suben a Firebase.
+                const key = window.app.currentKey || "demo";
+                window.app.students[key] = cloneData(window.app.data);
+                window.app.updateUI();
+                window.app.setCloudStatus("demo");
+                return;
+            }
             try {
                 const key = window.app.data.user.name
                     ? studentKey(window.app.data.user.name,
@@ -532,9 +573,10 @@ _JS_TEMPLATE = r'''
         _recoveryVisible: false,
         setCloudStatus: (state) => {
             window.app._cloudStatus = state;
-            const label = { saved: TEXTS.cloud_saved, syncing: TEXTS.cloud_syncing,
-                            offline: TEXTS.cloud_offline, local: TEXTS.cloud_local }[state]
-                          || TEXTS.cloud_local;
+            const label = DEMO_MODE ? TEXTS.demo_cloud_status
+                : ({ saved: TEXTS.cloud_saved, syncing: TEXTS.cloud_syncing,
+                     offline: TEXTS.cloud_offline, local: TEXTS.cloud_local }[state]
+                   || TEXTS.cloud_local);
             ["cloud-status", "cloud-status-profile"].forEach(id => {
                 const el = document.getElementById(id);
                 if (el) el.innerText = label;
@@ -550,12 +592,14 @@ _JS_TEMPLATE = r'''
             reportError("JJOO-E203", "sincronizacion-nube", err, { silent: true });
         },
         cloudReady: () => {
+            if (DEMO_MODE) return;
             // El módulo Firebase ya tiene sesión anónima: asegurar
             // código, bajar la copia de la nube y fusionar.
             window.app.ensureRecoveryCode(false);
             window.app.pullCloud();
         },
         ensureRecoveryCode: (showIfNew) => {
+            if (DEMO_MODE) return null; // sin código ni nube en demo
             const key = window.app.currentKey;
             if (!key || key === "__pending__" || !window.app.data.user.name) return null;
             // Un único código estable: primero el guardado dentro del
@@ -619,6 +663,7 @@ _JS_TEMPLATE = r'''
             if (modal) modal.classList.remove('show');
         },
         scheduleCloudSave: () => {
+            if (DEMO_MODE) { window.app.setCloudStatus("demo"); return; }
             if (!window.app.data || !window.app.data.user.name) return;
             const key = window.app.currentKey;
             const code = formatRecoveryCode(window.app.data._recoveryCode)
@@ -714,6 +759,7 @@ _JS_TEMPLATE = r'''
             return merged;
         },
         pullCloud: async () => {
+            if (DEMO_MODE) return;
             const key = window.app.currentKey;
             const code = formatRecoveryCode(window.app.data._recoveryCode)
                 || formatRecoveryCode(getRecoveryCode(key));
@@ -742,7 +788,15 @@ _JS_TEMPLATE = r'''
                 window.app.cloudError(result.error);
             }
         },
+        demoBlocked: (msgEl) => {
+            // Acción real desactivada en demo (JJOO-E404 si se fuerza).
+            if (msgEl) { msgEl.innerText = TEXTS.demo_action_blocked; msgEl.style.color = "#dc3545"; }
+            else alert(TEXTS.demo_action_blocked);
+            return true;
+        },
         restoreFromRecovery: async (where) => {
+            if (DEMO_MODE) return window.app.demoBlocked(
+                document.getElementById('recovery-msg-' + where));
             const input = document.getElementById('recovery-input-' + where);
             const msg = document.getElementById('recovery-msg-' + where);
             const show = (text, ok) => {
@@ -805,15 +859,17 @@ __HOME_JS__
             window.app.renderNominees();
             window.app.initMapPins();
             window.app.renderErrorLog();
-            window.app.setCloudStatus(navigator.onLine ? "syncing" : "offline");
+            window.app.setCloudStatus(DEMO_MODE ? "demo"
+                : (navigator.onLine ? "syncing" : "offline"));
             // Si el módulo Firebase no carga (CDN caído/sin red), no
             // quedarse en «sincronizando» para siempre: estado local.
-            setTimeout(() => {
+            // En demo ni se carga Firebase: sin espera ni error.
+            if (!DEMO_MODE) setTimeout(() => {
                 if (!window.__joCloud) {
                     window.app.cloudError(new Error("Firebase SDK no cargado"));
                 }
             }, 12000);
-            if (window.app.data.user.name) {
+            if (!DEMO_MODE && window.app.data.user.name) {
                 // Alumno existente sin código todavía: generarlo y
                 // mostrárselo una vez para que lo guarde.
                 window.app.ensureRecoveryCode(true);
@@ -1035,6 +1091,7 @@ __HOME_JS__
         },
 
         changeStudent: () => {
+            if (DEMO_MODE) return window.app.demoBlocked(null);
             window.app.saveData();
             // Alumno nuevo desde cero: reutilizar el objeto del anterior
             // duplicaba alumnos y cruzaba sus códigos de recuperación.
@@ -1050,6 +1107,7 @@ __HOME_JS__
         },
 
         resetCurrentStudent: () => {
+            if (DEMO_MODE) return window.app.demoBlocked(null);
             if (!confirm(TEXTS.reset_confirm)) return;
             const key = window.app.currentKey;
             if (key) {
@@ -1164,6 +1222,8 @@ __HOME_JS__
             });
         },
         joinClass: () => {
+            if (DEMO_MODE) return window.app.demoBlocked(
+                document.getElementById('class-msg'));
             const input = document.getElementById('class-code-profile');
             const msg = document.getElementById('class-msg');
             const code = normalizeClassCode(input ? input.value : "");
@@ -1182,6 +1242,8 @@ __HOME_JS__
 
         // --- Exportar / importar progreso (código copiable) ---
         exportProgress: () => {
+            if (DEMO_MODE) return window.app.demoBlocked(
+                document.getElementById('export-msg'));
             const json = JSON.stringify(publicProgress(window.app.data));
             const bytes = new TextEncoder().encode(json);
             let binary = "";
@@ -1204,6 +1266,8 @@ __HOME_JS__
             if (msg) { msg.innerText = TEXTS.copied; msg.style.color = "#28a745"; }
         },
         importProgress: () => {
+            if (DEMO_MODE) return window.app.demoBlocked(
+                document.getElementById('import-msg'));
             const box = document.getElementById('import-code');
             const msg = document.getElementById('import-msg');
             const fail = () => { if (msg) { msg.innerText = TEXTS.import_invalid; msg.style.color = "#dc3545"; } };

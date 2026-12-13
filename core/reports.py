@@ -146,23 +146,34 @@ def generate_analytics_report(rows=None):
     return _pdf_bytes(pdf)
 
 
-def generate_class_excel(rows, summary=None, class_code=""):
-    """Excel real de un curso: hoja de alumnos + hoja de resumen."""
+def generate_class_excel(rows, summary=None, class_code="", demo=False):
+    """Excel de un curso: hoja de alumnos + hoja de resumen.
+
+    Con ``demo=True`` (bloque 3) todo va etiquetado DEMO en el propio
+    archivo para que nunca se confunda con evaluación real.
+    """
     buffer = io.BytesIO()
     df = pd.DataFrame(rows or [])
     if "doc_id" in df.columns:
         df = df.drop(columns=["doc_id"])
+    if demo and not df.empty:
+        df.insert(0, "Tipo", "DEMO")
     with pd.ExcelWriter(buffer, engine='openpyxl') as writer:
-        df.to_excel(writer, index=False,
-                    sheet_name=(f"Curso {class_code}" or "Curso")[:31])
+        sheet = f"DEMO {class_code}" if demo else f"Curso {class_code}"
+        df.to_excel(writer, index=False, sheet_name=(sheet or "Curso")[:31])
         if summary:
-            pd.DataFrame([summary]).to_excel(
-                writer, index=False, sheet_name="Resumen")
+            summary_df = pd.DataFrame([summary])
+            if demo:
+                summary_df.insert(0, "Tipo", "DEMO")
+            summary_df.to_excel(writer, index=False, sheet_name="Resumen")
     return buffer.getvalue()
 
 
-def generate_class_report(rows, summary, class_code=""):
-    """PDF real de un curso para evaluar (alias, sin datos personales)."""
+def generate_class_report(rows, summary, class_code="", demo=False):
+    """PDF de un curso para evaluar (alias, sin datos personales).
+
+    Con ``demo=True`` el título y la cabecera dicen DEMO/datos de
+    ejemplo en el propio PDF (bloque 3, tribunal)."""
     rows = rows or []
     summary = summary or {}
     pdf = FPDF()
@@ -171,12 +182,17 @@ def generate_class_report(rows, summary, class_code=""):
     pdf.set_font("Arial", 'B', 20)
     pdf.set_text_color(0, 102, 204)
     title = f"RAPPORT DE CLASSE - {class_code}" if class_code else "RAPPORT DE CLASSE"
+    if demo:
+        title = "DEMO - " + title
     pdf.cell(200, 15, _pdf_text(title), 0, 1, 'C')
     pdf.set_text_color(0, 0, 0)
     pdf.set_font("Arial", 'B', 12)
     pdf.cell(200, 8, _pdf_text(
-        f"Donnees reelles Firebase - {summary.get('alumnos', len(rows))} eleve(s) "
-        f"(alias uniquement, sans donnees personnelles)"), 0, 1, 'L')
+        (f"DEMO - donnees d'exemple, aucun eleve reel - "
+         f"{summary.get('alumnos', len(rows))} alias de demonstration")
+        if demo else
+        (f"Donnees reelles Firebase - {summary.get('alumnos', len(rows))} eleve(s) "
+         f"(alias uniquement, sans donnees personnelles)")), 0, 1, 'L')
     pdf.set_font("Arial", '', 12)
     pdf.cell(200, 8, _pdf_text(
         f"XP moyenne : {summary.get('xp_media', 0)} - XP totale : "

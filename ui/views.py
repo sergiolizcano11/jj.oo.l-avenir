@@ -8,7 +8,7 @@ from ui.home import build_home_html
 # presente, avatares especiales, exportar/importar progreso,
 # cambiar de alumno, pasos de misión y accesibilidad (roles/aria).
 # ==========================================================
-def build_html_code(t, CSS_CODE, JS_CODE, lang_code="fr", chapter_title="", timer_min=45, firebase_js=""):
+def build_html_code(t, CSS_CODE, JS_CODE, lang_code="fr", chapter_title="", timer_min=45, firebase_js="", demo_mode=False):
     HTML_CODE = f"""
 <!DOCTYPE html>
 <html lang="{lang_code}">
@@ -33,11 +33,14 @@ def build_html_code(t, CSS_CODE, JS_CODE, lang_code="fr", chapter_title="", time
         <button class="btn-zen" onclick="window.app.toggleZen()">🧠 Zen</button>
     </div>
 
+    <!-- AVISO PERMANENTE DE MODO DEMOSTRACIÓN (bloque 3) -->
+    <div id="demo-banner" role="status" style="display:{'block' if demo_mode else 'none'}; position:sticky; top:64px; z-index:1999; margin:64px auto -52px; background:#fff3cd; color:#664d03; border:2px solid #ffecb5; border-radius:12px; padding:6px 14px; font-weight:bold; font-size:0.85rem; max-width:92%; text-align:center;">{t['demo_banner'] if demo_mode else ''}</div>
+
     <!-- AVISO DISCRETO DE ERRORES (antes se ocultaban) -->
     <div id="error-toast" role="alert"></div>
 
     <!-- ESTADO DE SINCRONIZACIÓN CON LA NUBE (Firebase) -->
-    <div id="cloud-status" role="status" aria-live="polite">{t['cloud_local']}</div>
+    <div id="cloud-status" role="status" aria-live="polite">{t['demo_cloud_status'] if demo_mode else t['cloud_local']}</div>
 
     <!-- CHATBOT FLOTANTE (COACH OLYMPIQUE) -->
     <div class="chatbot-toggle" role="button" tabindex="0" aria-label="Coach" onclick="window.app.toggleChat()">
