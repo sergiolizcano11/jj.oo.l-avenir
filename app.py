@@ -16,16 +16,41 @@ from ui.views import build_html_code
 # ==========================================================
 # 1. CONFIGURACIÓN Y DICCIONARIOS
 # ==========================================================
-# Bloque 3: ?demo=1 abre ya en modo demostración (tribunal), con la
-# barra lateral desplegada para enseñar el panel DEMO sin buscarla.
+# Bloque 3 (ajuste Sergio): la demo solo se abre desde la zona del
+# profesor tras su contraseña, para que el alumnado no pueda darle.
+# ?demo=1 ya NO entra directo: sin sesión de profesor autenticada se
+# muestra la app normal y un aviso en la zona del profesor. La barra
+# lateral se despliega en ese caso para que Sergio vea dónde entrar.
+if 'prof_authenticated' not in st.session_state:
+    st.session_state.prof_authenticated = False
 if 'demo_mode' not in st.session_state:
     st.session_state.demo_mode = False
-    if is_demo_query(st.query_params):
+if 'demo_query_blocked' not in st.session_state:
+    st.session_state.demo_query_blocked = False
+if is_demo_query(st.query_params) and not st.session_state.demo_mode:
+    if st.session_state.prof_authenticated:
         enter_demo(st.session_state)
+        st.session_state.demo_query_blocked = False
+    else:
+        st.session_state.demo_query_blocked = True
+        # Quitar ?demo=1 de la URL: la entrada será explícita con el
+        # botón de la zona del profesor, nunca automática al
+        # autenticarse ni al tocar cualquier otro control.
+        try:
+            del st.query_params["demo"]
+        except Exception:
+            pass
+# Defensa en profundidad: demo sin profesor autenticado no existe.
+if st.session_state.demo_mode and not st.session_state.prof_authenticated:
+    st.session_state.demo_mode = False
+    st.session_state.demo_query_blocked = True
 
 st.set_page_config(
     page_title="J.O. De l'Avenir", layout="wide",
-    initial_sidebar_state="expanded" if st.session_state.demo_mode else "collapsed",
+    initial_sidebar_state=("expanded"
+                           if (st.session_state.demo_mode
+                               or st.session_state.demo_query_blocked)
+                           else "collapsed"),
     page_icon="🏅")
 
 if 'lang' not in st.session_state:
@@ -49,7 +74,7 @@ dynamic_title = t['chap_titles'][st.session_state.chapter]
 
 # CSS global ANTES de pintar nada: la cabecera fija de Streamlit
 # mide ~3.5rem; si el contenedor principal tiene menos padding-top
-# (antes 1rem), la primera barra (botón demo / aviso / guion) queda
+# (antes 1rem), la primera barra (aviso/guion demo ya dentro) queda
 # tapada bajo la cabecera y no se ve ni se puede pulsar. Con 4.75rem
 # la barra demo queda visible sin scroll en escritorio y móvil.
 st.markdown(
@@ -75,7 +100,9 @@ else:
 t = translations.get(st.session_state.lang, translations['Français'])
 dynamic_title = t['chap_titles'][st.session_state.chapter]
 
-# Bloque 3: entrada en un clic / aviso DEMO + guion + salida.
+# Bloque 3: en la zona principal solo se pinta la barra demo YA
+# dentro (aviso + guion + salida). La entrada vive únicamente en la
+# zona del profesor tras contraseña (ver ui/sidebar.py).
 render_demo_bar(t)
 
 JS_CODE = build_js_code(

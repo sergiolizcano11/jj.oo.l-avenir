@@ -36,6 +36,13 @@ def _configured_password():
     return str(value) if value else None
 
 
+def _prof_logout():
+    """Cierra la sesión de profesor (y con ella el acceso a demo)."""
+    st.session_state.prof_authenticated = False
+    st.session_state.demo_mode = False
+    st.session_state["prof_password_input"] = ""
+
+
 # ==========================================================
 # 3. BARRA LATERAL DEL PROFESOR Y ANALÍTICAS
 # ==========================================================
@@ -59,12 +66,9 @@ def render_sidebar():
             render_demo_panel(t)
             return
 
-        # Respaldo de entrada demo: el botón principal va en la zona
-        # central (ui/demo.py), este queda por si la lateral está
-        # abierta y no se ve el de arriba.
-        render_demo_entry(t, key="demo_enter_sidebar_btn")
-        st.divider()
-
+        # Sin entrada demo aquí: solo aparece dentro de la zona del
+        # profesor tras su contraseña (abajo), para que el alumnado
+        # no pueda darle aunque abra la barra lateral.
         with st.expander(t.get('tts', "Lecteur")):
             text_to_speak = st.text_input("", "Allez!")
             if st.button(t.get('listen', "🔊")):
@@ -113,18 +117,42 @@ def render_sidebar():
         st.divider()
 
         st.markdown(f"### {t.get('admin', 'Admin')}")
-        password = st.text_input(t.get('pass', 'Mot de passe'), type="password")
         configured = _configured_password()
         expected = configured if configured else _DEFAULT_PASSWORD
-
-        if password and password == expected:
+        # Autenticación antes de pintar el aviso: si la contraseña
+        # recién escrita es correcta, el aviso no debe quedarse en
+        # pantalla junto a la zona ya autenticada.
+        typed = st.session_state.get("prof_password_input") or ""
+        if typed:
+            # Contraseña escrita: manda ella. En blanco se conserva
+            # la sesión ya autenticada (p. ej. al salir de la demo).
+            st.session_state.prof_authenticated = (typed == expected)
+        if st.session_state.get("prof_authenticated"):
+            st.session_state.demo_query_blocked = False
+        elif st.session_state.get("demo_query_blocked"):
+            # Llegó con ?demo=1 sin autenticar: app normal y aviso
+            # aquí, en la zona del profesor, de por dónde se entra.
+            st.info(t['demo_query_blocked'])
+        password = st.text_input(t.get('pass', 'Mot de passe'),
+                                 type="password", key="prof_password_input")
+        if password:
+            st.session_state.prof_authenticated = (password == expected)
+        if st.session_state.get("prof_authenticated"):
+            st.session_state.demo_query_blocked = False
             st.success(t['admin_connected'])
+            st.button(t['prof_logout'], key="prof_logout_btn",
+                      on_click=_prof_logout)
             if configured:
                 st.caption(t['prof_secret_ok'])
             else:
                 st.warning(t['prof_default_warn'])
             st.caption(t['class_state_note'])
             st.caption(t.get('teacher_error_note', ''))
+
+            # --- Bloque 3: demo solo para el profesor autenticado ---
+            st.markdown("---")
+            st.markdown(f"**{t['demo_teacher_title']}**")
+            render_demo_entry(t, key="demo_enter_teacher_btn")
 
             # CONTROLES DEL PROFESOR (compartidos con toda la clase)
             col1, col2, col3 = st.columns([1, 2, 1])

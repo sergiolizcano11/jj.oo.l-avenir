@@ -1,9 +1,12 @@
 """Bloque 3: modo demostración para el tribunal (interfaz Streamlit).
 
-- ``render_demo_bar``: botón de entrada en un clic en la zona
-  principal (visible sin abrir la barra lateral ni contraseña) y,
-  ya en demo, aviso permanente, guion guiado de 7 pasos con
-  siguiente/anterior y salida que restaura el estado anterior.
+- ``render_demo_entry``: botón de entrada SOLO dentro de la zona del
+  profesor tras su contraseña (ui/sidebar.py); sin sesión de profesor
+  autenticada no se pinta ni se puede activar, para que el alumnado
+  no pueda darle. ``?demo=1`` tampoco entra directo (ver app.py).
+- ``render_demo_bar``: ya dentro de demo, aviso permanente, guion
+  guiado de 7 pasos con siguiente/anterior y salida que restaura el
+  estado anterior y vuelve a la zona del profesor autenticada.
 - ``render_demo_panel``: panel del profesor con la clase de ejemplo
   DEMO-2ESO (tabla, resumen, errores frecuentes, Excel/PDF DEMO) y
   las acciones reales desactivadas con aviso.
@@ -22,7 +25,14 @@ from data.demo import DEMO_CLASS_CODE, DEMO_ERROR_RATES, DEMO_GUIDE
 
 
 def _enter():
+    # Solo el profesor autenticado puede abrir la demo.
+    if not st.session_state.get("prof_authenticated"):
+        st.session_state.demo_mode = False
+        st.session_state.demo_query_blocked = True
+        st.rerun()
+        return
     enter_demo(st.session_state)
+    st.session_state.demo_query_blocked = False
     try:
         st.query_params["demo"] = "1"
     except Exception:
@@ -31,7 +41,10 @@ def _enter():
 
 
 def _exit():
+    # prof_authenticated se conserva: al salir se vuelve a la zona
+    # del profesor ya autenticada, sin reescribir la contraseña.
     exit_demo(st.session_state)
+    st.session_state.demo_query_blocked = False
     try:
         if "demo" in st.query_params:
             del st.query_params["demo"]
@@ -53,12 +66,12 @@ _DEMO_CSS = """
 }
 .st-key-demo_bar p, .st-key-demo_bar li { color: #1b1b1b; }
 .st-key-demo_bar button p,
-.st-key-demo_enter_sidebar_btn button p,
+.st-key-demo_enter_teacher_btn button p,
 .st-key-demo_exit_sidebar_btn button p { color: inherit !important; }
 .st-key-demo_bar button[kind="primary"],
-.st-key-demo_enter_sidebar_btn button[kind="primary"],
+.st-key-demo_enter_teacher_btn button[kind="primary"],
 .st-key-demo_exit_sidebar_btn button[kind="primary"] { color: #ffffff; }
-.st-key-demo_bar button, .st-key-demo_enter_sidebar_btn button,
+.st-key-demo_bar button, .st-key-demo_enter_teacher_btn button,
 .st-key-demo_exit_sidebar_btn button {
     min-height: 3.5rem; font-size: 1.1rem; font-weight: 800;
     white-space: normal; line-height: 1.25;
@@ -83,8 +96,14 @@ def _demo_container():
         return st.container()
 
 
-def render_demo_entry(t, key="demo_enter_btn"):
-    """Botón de entrada demo (zona principal o respaldo en lateral)."""
+def render_demo_entry(t, key="demo_enter_teacher_btn"):
+    """Botón de entrada demo: solo zona del profesor autenticada.
+
+    Si se llamara desde cualquier sitio sin autenticación, no pinta
+    nada: el alumnado no ve botón demo en ninguna pantalla.
+    """
+    if not st.session_state.get("prof_authenticated"):
+        return
     st.markdown(_DEMO_CSS, unsafe_allow_html=True)
     if st.button(t['demo_enter'], type="primary", use_container_width=True,
                  key=key):
@@ -101,20 +120,20 @@ def render_demo_exit(t, key="demo_exit_sidebar_btn"):
 
 
 def render_demo_bar(t):
-    """Entrada en un clic / aviso + guion + salida (zona principal).
+    """Aviso + guion + salida (zona principal, solo ya en demo).
 
-    Va lo primero de la zona principal, en una tarjeta ámbar con
-    botón grande, para verse y pulsarse sin scroll nada más abrir.
+    Fuera de demo no pinta nada: la entrada está únicamente en la
+    zona del profesor tras contraseña. Ya dentro, va lo primero de
+    la zona principal, en tarjeta ámbar, visible sin scroll.
     """
+    if not st.session_state.get("demo_mode"):
+        return
     with _demo_container():
         _render_demo_bar_inner(t)
 
 
 def _render_demo_bar_inner(t):
     st.markdown(_DEMO_CSS, unsafe_allow_html=True)
-    if not st.session_state.get("demo_mode"):
-        render_demo_entry(t)
-        return
 
     st.warning(t['demo_banner'])
     guide = DEMO_GUIDE.get(st.session_state.get("lang")) or DEMO_GUIDE["Español"]
@@ -155,7 +174,7 @@ def _render_demo_bar_inner(t):
 
 
 def render_demo_panel(t):
-    """Panel del profesor DEMO (barra lateral, sin contraseña real)."""
+    """Panel del profesor DEMO (barra lateral, tras su contraseña)."""
     st.markdown("---")
     st.markdown(f"**{t['demo_panel_title']}**")
     st.caption(t['demo_panel_desc'])

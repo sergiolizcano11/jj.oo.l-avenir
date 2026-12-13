@@ -155,7 +155,7 @@ DEMO_GUIDE = {
          "shows": "Demuestra: evaluación formativa por curso/año con datos, no a ojo."},
         {"title": "7 · Privacidad: alias, Firebase y archivo",
          "click": "Qué pulsar: señala el aviso DEMO y el botón de salir de la demostración.",
-         "say": "Qué decir: «Sin apellidos en la nube: alias por número de lista, código de recuperación personal y archivo por curso al terminar el año.»",
+         "say": "Qué decir: «Sin apellidos en la nube: alias por número de lista, código de recuperación personal y archivo por curso al terminar el año; y esta demostración solo se abre tras mi contraseña de profesor.»",
          "shows": "Demuestra: protección de datos de menores y gestión por cursos sin perder el progreso."},
     ],
     "Français": [
@@ -185,7 +185,7 @@ DEMO_GUIDE = {
          "shows": "Montre : évaluation formative par classe/année avec des données."},
         {"title": "7 · Vie privée : alias, Firebase et archive",
          "click": "À cliquer : montrez l'avis DEMO et le bouton pour quitter la démonstration.",
-         "say": "À dire : « Aucun nom de famille dans le cloud : alias par numéro de liste, code de récupération personnel et archive par classe en fin d'année. »",
+         "say": "À dire : « Aucun nom de famille dans le cloud : alias par numéro de liste, code de récupération personnel et archive par classe en fin d'année ; et cette démo ne s'ouvre que derrière mon mot de passe d'enseignant. »",
          "shows": "Montre : protection des données des mineurs et gestion par classes sans perdre les progrès."},
     ],
     "English": [
@@ -215,7 +215,7 @@ DEMO_GUIDE = {
          "shows": "Shows: formative assessment by class/year based on data."},
         {"title": "7 · Privacy: aliases, Firebase and archiving",
          "click": "Click: point to the DEMO notice and the exit-demo button.",
-         "say": "Say: “No surnames in the cloud: list-number aliases, a personal recovery code and per-class archiving at year end.”",
+         "say": "Say: “No surnames in the cloud: list-number aliases, a personal recovery code and per-class archiving at year end; and this demo only opens behind my teacher password.”",
          "shows": "Shows: protection of minors' data and per-class management without losing progress."},
     ],
 }

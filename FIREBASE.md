@@ -212,8 +212,10 @@ Errores del panel: **JJOO-E402** (lectura) y **JJOO-E403**
 
 ### Modo demostración y Firebase (bloque 3)
 
-En modo demostración (`?demo=1` o botón de la zona principal)
-Firebase no se lee ni se escribe: ni siquiera se carga su script en
+En modo demostración (solo desde la zona del profesor tras su
+contraseña; `?demo=1` sin autenticar ya no entra, para que el
+alumnado no pueda abrirla) Firebase no se lee ni se escribe: ni
+siquiera se carga su script en
 la app del alumno, el panel del profesor muestra la clase de
 ejemplo `DEMO-2ESO` sin usar la cuenta de servicio, y archivar/
 borrar/cargar quedan desactivados. Es la forma segura de enseñar la

@@ -278,11 +278,23 @@ Bloques 1 y 2 cerrados y verificados en vivo por Sergio. Objetivo:
 enseñar la app al tribunal en ~5 minutos sin depender de
 Firebase ni de datos reales, y sin riesgo de tocarlos.
 
-- **Entrada en un clic**: botón «Modo demostración / Mode démo /
-  Demo mode» visible en la zona principal (sin contraseña) y enlace
-  directo con `?demo=1` al final de la URL de la app, que abre ya en
-  demo con la barra lateral desplegada. Salida clara que restaura
-  capítulo/temporizador y el estado anterior.
+- **Entrada solo del profesor** (ajuste pedido por Sergio el
+  13 dic 2026: «que el modo demo solo esté en la parte del
+  profesor, para que así los alumnos no puedan darle»): el botón
+  «Modo demostración / Mode démo / Demo mode» vive únicamente
+  dentro de la zona del profesor tras su contraseña
+  (`prof_password` de Secrets); en la zona principal y en la barra
+  lateral sin autenticar no hay botón demo. El enlace `?demo=1` ya
+  no entra directo: sin sesión de profesor autenticada muestra la
+  app normal, despliega la barra lateral y deja un aviso en la zona
+  del profesor de por dónde se entra; tras autenticarse aparece el
+  botón y se entra en un clic. Ya dentro se mantienen aviso DEMO,
+  guion y panel DEMO, y la salida restaura
+  capítulo/temporizador/estado anterior volviendo a la zona del
+  profesor ya autenticada (sin reescribir la contraseña; hay botón
+  de cerrar sesión de profesor). Defensa en profundidad: sin
+  `prof_authenticated`, la entrada no se pinta ni se puede activar
+  y un `demo_mode` sin autenticar se apaga solo.
 - **Aislamiento total**: en demo no se carga el script de Firebase,
   el atleta de ejemplo vive solo en memoria (no se lee ni se escribe
   el `localStorage` real), el panel del profesor muestra la clase de
@@ -330,3 +342,28 @@ sigue ahí; AppTest de Streamlit: entrar con un clic, recorrer el
 guion, descargas DEMO en el panel y salir. Pendiente: verificación
 en vivo por Sergio tras subir (botón, `?demo=1`, guion, panel DEMO
 y salida sin tocar su clase real).
+
+Ajuste demo solo-profesor (13 dic 2026, local sin subir): entrada
+movida tras la contraseña del profesor y `?demo=1` bloqueado sin
+autenticar, como se describe arriba; textos nuevos
+`demo_teacher_title`, `demo_query_blocked` y `prof_logout` en
+fr/es/en (258 claves × 3, paridad OK; el paso 7 del guion menciona
+que la demo solo se abre tras la contraseña del profesor).
+Verificación local del ajuste: `py_compile`/`compileall` OK; HTML
+real y demo en fr/es/en generado y JS inline con `node --check`
+OK en los 6; AppTest de Streamlit con `prof_password` de prueba en
+Secrets simulados (sin contraseña no hay botón, `?demo=1` no entra
+y deja aviso, contraseña errónea no abre, correcta muestra la
+entrada, demo con guion/panel/descargas, salida a la zona del
+profesor autenticada y cerrar sesión retira la entrada); Chromium
+real contra Streamlit local con la misma contraseña de prueba y un
+alumno real sembrado: app normal sin botón demo, `?demo=1` sin
+autenticar muestra app normal con aviso y alumno real (sin banner
+ni A07), contraseña errónea sin botón, correcta con botón solo en
+zona del profesor, entrada a demo con banner/guion/panel DEMO/A07
+y `localStorage` real intacto byte a byte, salida de vuelta a la
+zona del profesor con el alumno real intacto y sin errores de
+página. Pendiente: subir a la rama y que Sergio lo compruebe en
+vivo tras el redespliegue/reinicio (sin contraseña no debe verse
+botón demo en ningún sitio; con su contraseña, dentro de la zona
+del profesor).
