@@ -10,6 +10,12 @@ rules_version = '2';
 //   SHA-256 de su código de recuperación personal (JO-XXXX-XXXX);
 //   el código en claro nunca llega a la nube. Solo se puede leer
 //   o escribir conociendo ese id: no hay listados ni lectura global.
+//   classCode (curso/año, p. ej. 2ESO-A-2026) va en claro porque lo
+//   conoce la clase y el profesor filtra por él desde el servidor
+//   con su cuenta de servicio (las reglas no aplican a esa clave,
+//   que vive solo en los Secrets de Streamlit). archived/archivedAt/
+//   archivedClassCode solo los pone el servidor al archivar un
+//   curso: el cliente no puede crearlos ni cambiarlos.
 // - errors/{id}: errores JJOO-E sin datos personales. Solo crear;
 //   nadie puede leerlos desde la app (el profesor los ve en la
 //   consola de Firebase).
@@ -29,9 +35,14 @@ service cloud.firestore {
 
     function validStudent() {
       let d = request.resource.data;
-      return d.keys().hasOnly(['alias', 'progress', 'updatedAt',
-                               'appVersion', 'schemaVersion', 'serverUpdatedAt'])
+      return d.keys().hasOnly(['alias', 'classCode', 'progress', 'updatedAt',
+                               'appVersion', 'schemaVersion', 'serverUpdatedAt',
+                               'archived', 'archivedAt', 'archivedClassCode'])
         && d.alias is string && d.alias.size() >= 1 && d.alias.size() <= 60
+        && (!('classCode' in d) || (d.classCode is string
+            && d.classCode.size() <= 24
+            && d.classCode.matches('^[A-Z0-9-]*$')))
+        && archiveUnchanged()
         && d.progress is map
         && d.progress.keys().hasOnly(['user', 'missions', 'journal',
                                       'mapPins', 'updatedAt'])
@@ -42,6 +53,21 @@ service cloud.firestore {
         && d.appVersion is string && d.appVersion.size() <= 40
         && d.schemaVersion == 1
         && (!('serverUpdatedAt' in d) || d.serverUpdatedAt == request.time);
+    }
+
+    // El archivo de curso lo hace el servidor (cuenta de servicio,
+    // fuera de estas reglas). Desde el cliente, los campos de
+    // archivo no se pueden crear ni modificar: al guardar con merge
+    // quedan tal cual estaban.
+    function archiveUnchanged() {
+      let d = request.resource.data;
+      return (!('archived' in d)
+              || (resource != null && d.archived == resource.data.get('archived', false)))
+        && (!('archivedAt' in d)
+            || (resource != null && d.archivedAt == resource.data.get('archivedAt', '')))
+        && (!('archivedClassCode' in d)
+            || (resource != null
+                && d.archivedClassCode == resource.data.get('archivedClassCode', '')));
     }
 
     function validError() {

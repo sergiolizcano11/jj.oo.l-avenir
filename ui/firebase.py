@@ -140,11 +140,13 @@ _FIREBASE_TEMPLATE = r'''
             await ready;
             if (!authReady || !db) return { status: "unavailable", error: initError };
             const ref = doc(db, "students", hash);
+            // merge: no pisar archived/archivedAt que pone el panel
+            // del profesor desde el servidor al archivar un curso.
             const write = setDoc(ref, Object.assign({}, payload, {
                 appVersion: APP_VERSION,
                 schemaVersion: 1,
                 serverUpdatedAt: serverTimestamp()
-            }));
+            }), { merge: true });
             // Si la escritura tarda o queda en cola offline, su
             // resolución tardía actualiza el indicador (y un rechazo
             // tardío se registra como JJOO-E203, no se traga).

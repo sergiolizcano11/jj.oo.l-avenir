@@ -225,3 +225,49 @@ Pendiente tras este bloque: verificación en vivo por Sergio,
 panel del profesor por cursos/años, modo demostración tribunal y
 contraseña del profesor en Secrets. «TITRE» y duplicados salen de
 pendiente si la verificación en vivo los confirma.
+
+## Bloque 2: panel del profesor por cursos/años (13 dic 2026)
+
+Aprobado el bloque 1 en vivo por Sergio; este bloque se verifica
+antes del modo demostración para el tribunal (no implementado).
+
+- **Código de clase por curso/año** (p. ej. `2ESO-A-2026`) al crear
+  el atleta, opcional para no bloquear a alumnos antiguos, que
+  pueden unirse después en Perfil → Mi clase. Normalizado
+  (mayúsculas/guiones), validado y guardado en claro en Firestore
+  porque lo conoce la clase y el profesor filtra por él; no es un
+  secreto ni un dato personal. Aviso de alias/número de lista, sin
+  apellidos. La clave local del alumno incluye la clase, para que
+  el mismo `A07` en dos cursos no se mezcle en un aparato.
+- **Módulos nuevos compartimentados**: `core/classes.py` (código de
+  clase, nivel, filas/resumen/copia, sin Streamlit ni Firebase),
+  `core/teacher_data.py` (cuenta de servicio desde Secrets y API
+  REST de Firestore: listar/archivar/borrar, interfaz simulable en
+  tests) y `ui/teacher_panel.py` (panel en la barra lateral tras la
+  contraseña del profesor). Informes reales de curso en
+  `core/reports.py` (Excel con resumen y PDF).
+- **Panel**: selector de curso detectado (+ sin clase y solo
+  archivados), tabla alias/XP/nivel/misiones/ODS/arcade/diario/
+  última actualización, resumen de clase y Excel/PDF reales. Sin
+  clave de servicio en Secrets muestra instrucciones paso a paso y
+  se mantiene importar progresos; sin datos reales lo dice, nunca
+  mezcla ejemplos.
+- **Archivar/reiniciar**: copia JSON previa obligatoria en el flujo,
+  confirmación escribiendo el código de clase, archivo sin borrar
+  (fuera de vistas activas, otros cursos intactos) y borrado
+  definitivo separado solo de archivados escribiendo `BORRAR`.
+  Limpieza de pruebas sin clase desde el mismo panel.
+- **Reglas** actualizadas (`classCode` validado; campos de archivo
+  solo desde servidor, el cliente no puede crearlos ni cambiarlos;
+  guardado con merge para no pisarlos). Sergio debe republicarlas.
+  Errores nuevos JJOO-E402/E403 en `ERRORES.md`.
+
+Verificación local: tests Python con Firestore simulado (filtro por
+curso, tabla/resumen, Excel/PDF, copia solo del curso, parseo de
+Secrets TOML/JSON, listar/archivar/borrar vía REST simulada),
+panel sin clave mostrando instrucciones con Streamlit simulado,
+HTML fr/es/en (236 claves × 3), `node --check`, y Chromium real
+creando `A07` en dos cursos sin mezclarse, unirse a otra clase
+desde el perfil, 6 misiones y recarga sin errores de página.
+Pendiente: verificación en vivo tras subir, republicar reglas y
+configurar la cuenta de servicio en Secrets.

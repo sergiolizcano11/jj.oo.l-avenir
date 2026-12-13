@@ -93,10 +93,16 @@ def build_html_code(t, CSS_CODE, JS_CODE, lang_code="fr", chapter_title="", time
             </div>
 
             <!-- CONTENEDOR CON ALIAS (RGPD) -->
-            <div class="d-flex gap-2 mb-3">
+            <div class="d-flex gap-2 mb-2">
                 <input type="text" id="player-name" class="solid-input mb-0" placeholder="{t['name_label']}">
                 <button class="btn btn-dark" style="border-radius:10px;" onclick="window.app.generateAlias()">🎲 Alias</button>
             </div>
+            <p class="small text-secondary mb-2">{t['alias_privacy_note']}</p>
+
+            <!-- CÓDIGO DE CLASE (bloque 2: curso/año del profesor) -->
+            <label class="small fw-bold text-dark" for="class-code-input">{t['class_code_label']}</label>
+            <input type="text" id="class-code-input" class="solid-input mb-1 text-uppercase" placeholder="{t['class_code_placeholder']}" autocomplete="off">
+            <p class="small text-secondary mb-3">{t['class_code_help']}</p>
 
             <!-- Selector de Habilidades Restaurado -->
             <div class="trait-selector" id="trait-container"></div>
@@ -179,6 +185,18 @@ def build_html_code(t, CSS_CODE, JS_CODE, lang_code="fr", chapter_title="", time
                 <button class="btn btn-dark" style="border-radius:8px; font-weight:bold;" onclick="window.app.restoreFromRecovery('profil')">{t['recovery_restore_btn']}</button>
             </div>
             <div id="recovery-msg-profil" class="small mt-2 fw-bold"></div>
+        </div>
+
+        <!-- MI CLASE (bloque 2: unirse después con el código del profesor) -->
+        <div class="glass-panel" style="background:#eef7ee;">
+            <h6 class="fw-bold text-dark">{t['class_join_title']}</h6>
+            <p class="small text-secondary mb-2">{t['class_join_desc']}</p>
+            <div id="class-current" class="small fw-bold mb-2">{t['class_none']}</div>
+            <div class="d-flex gap-2">
+                <input type="text" id="class-code-profile" class="solid-input mb-0 text-uppercase" placeholder="{t['class_code_placeholder']}" autocomplete="off">
+                <button class="btn btn-dark" style="border-radius:8px; font-weight:bold;" onclick="window.app.joinClass()">{t['class_join_btn']}</button>
+            </div>
+            <div id="class-msg" class="small mt-2 fw-bold"></div>
         </div>
 
         <!-- EXPORTAR / IMPORTAR PROGRESO, CAMBIAR DE ALUMNO, REINICIO -->

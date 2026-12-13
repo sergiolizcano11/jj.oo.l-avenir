@@ -20,6 +20,7 @@ from core.reports import (
     get_mock_data,
 )
 from data.translations import get_tts_lang, translations
+from ui.teacher_panel import render_teacher_panel
 
 # Contraseña por defecto SOLO si no hay secreto configurado en Streamlit.
 # Para cambiarla: Streamlit Cloud -> Settings -> Secrets -> prof_password = "..."
@@ -126,6 +127,9 @@ def render_sidebar():
                                         int(class_state["timer_min"]))
             if int(timer_val) != int(class_state["timer_min"]):
                 st.session_state.timer_min = set_timer_min(timer_val)
+
+            # --- Bloque 2: panel del profesor por cursos/años ---
+            render_teacher_panel(t)
 
             # --- Analíticas: ejemplo etiquetado + datos reales importados ---
             st.markdown("---")

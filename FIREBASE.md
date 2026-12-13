@@ -133,3 +133,79 @@ leyendo el documento del servidor, y si queda en cola o falla se
 muestra el estado real y se registra **JJOO-E203**. La recuperación
 lee del servidor, no de la caché, para no dar falsos
 «no encontrado».
+
+## Bloque 2: panel del profesor por cursos/años
+
+### Cómo sabe el profesor quién es cada alumno
+
+1. El profesor crea un **código de clase por curso/año**
+   (p. ej. `2ESO-A-2026`, `2ESO-A-2027`) y se lo da a su clase.
+2. Cada alumno crea su atleta con ese código y un **alias asignado
+   por el profesor**, normalmente su número de lista (`A07`, `A12`…).
+   La app avisa de no usar apellidos. La correspondencia
+   alias → alumno la guarda el profesor fuera de la app.
+3. El código de clase se guarda en claro en Firestore
+   (`classCode`): lo conoce toda la clase, no es un secreto ni un
+   dato personal, y permite al profesor filtrar por curso. El alias
+   es lo único que identifica al alumno en la nube.
+4. Alumnos antiguos sin clase siguen funcionando y pueden unirse
+   después en **Perfil → Mi clase**. En el panel aparecen en
+   «(Sin clase: pruebas y antiguos)» para poder limpiarlos.
+
+### Panel del profesor (lectura desde el servidor)
+
+En la zona del profesor de la barra lateral, tras la contraseña
+(`prof_password` en Secrets; si sigue la de por defecto, la app
+avisa). Para leer la clase, el **servidor** de Streamlit usa una
+cuenta de servicio de Firebase guardada **solo en los Secrets de
+Streamlit** (`firebase_service_account`, como tabla TOML o como
+JSON en texto). Nunca en el repositorio, el chat ni los logs.
+Las reglas de Firestore siguen impidiendo listados desde el
+navegador del alumno; la cuenta de servicio es la única vía de
+lectura global y solo la usa el panel tras la contraseña.
+
+El panel muestra por curso: alias, XP, nivel, misiones x/6 y
+cuáles, ODS trabajados, preguntas de arcade, entradas del diario y
+última actualización; resumen de clase (alumnos, XP media,
+misiones completadas, ODS) y descarga Excel/PDF con datos reales.
+Si no hay datos de ese curso, lo dice: nunca mezcla datos de
+ejemplo. Sin la clave configurada, el panel muestra las
+instrucciones y sigue disponible importar progresos exportados.
+
+### Archivar / reiniciar por curso
+
+- **Archivar (recomendado)**: primero se descarga la copia de
+  seguridad JSON del curso, después se escribe el código de clase
+  para confirmar. Los documentos quedan en Firestore con
+  `archived`, fecha y curso archivado, fuera de las vistas activas
+  y sin tocar otros cursos. Si un alumno se une a un curso nuevo,
+  vuelve a contar como activo en ese curso. Ideal para cerrar un
+  año conservando la evaluación.
+- **Borrado definitivo**: solo sobre documentos ya archivados,
+  escribiendo `BORRAR`. Irreversible; la copia previa es la única
+  red de seguridad. Útil para datos de prueba sin clase.
+- Retención sugerida: archivar al terminar el curso/año, guardar
+  Excel/PDF + copia JSON en el archivo del profesor y borrar de
+  Firestore cuando ya no haga falta para evaluación.
+
+### Lo que tiene que hacer Sergio (bloque 2)
+
+1. **Republicar reglas**: Firebase Console → Firestore Database →
+   **Reglas** → pegar el `firestore.rules` actualizado → **Publicar**
+   (añade `classCode` y protege los campos de archivo).
+2. **Clave del profesor**: Firebase Console → ⚙️ Configuración del
+   proyecto → **Cuentas de servicio** → **Generar nueva clave
+   privada** (se descarga un JSON privado).
+3. **Secrets de Streamlit**: app → Manage app → Settings →
+   **Secrets** → pegar `prof_password` y la tabla
+   `[firebase_service_account]` con los valores de ese JSON
+   (el panel muestra el formato exacto de ejemplo sin valores
+   reales) → guardar y **Reboot app**.
+4. **Comprobar**: entrar en la zona del profesor, cargar alumnos,
+   crear un atleta de prueba con alias `A99` y código de clase de
+   prueba, ganar XP y ver que aparece en su curso; descargar
+   Excel/PDF y la copia JSON; archivar ese curso de prueba y
+   comprobar que desaparece de activos sin tocar otros cursos.
+
+Errores del panel: **JJOO-E402** (lectura) y **JJOO-E403**
+(archivar/borrar), ver `ERRORES.md`.

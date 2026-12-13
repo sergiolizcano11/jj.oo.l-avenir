@@ -36,6 +36,7 @@ _TEXT_KEYS = [
     "cloud_saved", "cloud_syncing", "cloud_offline", "cloud_local",
     "recovery_restored", "recovery_not_found", "recovery_invalid",
     "recovery_unavailable", "recovery_show", "recovery_hide",
+    "class_code_invalid", "class_joined_msg", "class_current", "class_none",
 ]
 
 
@@ -117,6 +118,26 @@ _JS_TEMPLATE = r'''
     function normalizeNameKey(name) {
         return String(name || "").trim().replace(/\s+/g, " ").toLowerCase()
             .normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    }
+    // Código de clase por curso/año (bloque 2): lo da el profesor,
+    // p. ej. 2ESO-A-2026. Se guarda en claro (lo conoce la clase y el
+    // profesor filtra por él); no es un secreto ni un dato personal.
+    function normalizeClassCode(value) {
+        return String(value || "").normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "").toUpperCase().trim()
+            .replace(/[\s_/]+/g, "-").replace(/[^A-Z0-9-]/g, "")
+            .replace(/-{2,}/g, "-").replace(/^-|-$/g, "").slice(0, 24);
+    }
+    function isValidClassCode(value) {
+        const code = normalizeClassCode(value);
+        return !code || (code.length >= 3 && /[A-Z]/.test(code) && /[0-9]/.test(code));
+    }
+    // Clave local del alumno: alias + clase, para que el mismo número
+    // de lista (A07) en dos cursos no se mezcle en un aparato compartido.
+    function studentKey(name, classCode) {
+        const base = normalizeNameKey(name);
+        const code = normalizeClassCode(classCode);
+        return code ? base + "@" + code.toLowerCase() : base;
     }
     // SHA-256 síncrono (reserva si crypto.subtle no está disponible)
     function sha256Sync(input) {
@@ -304,7 +325,7 @@ _JS_TEMPLATE = r'''
         data: null,
 
         freshData: () => ({
-            user: { sprite: "", name: "", trait: "", xp: 0, usedCodes: [], myVote: "",
+            user: { sprite: "", name: "", trait: "", xp: 0, classCode: "", usedCodes: [], myVote: "",
                     unlockedSpecials: [], arcadeDone: [], legendShown: false },
             missions: MISSION_DEFS.map(m => Object.assign({}, m, { completed: false })),
             journal: [], mapPins: {}, updatedAt: null,
@@ -318,6 +339,7 @@ _JS_TEMPLATE = r'''
             const user = Object.assign({}, fresh.user, data.user || {});
             user.xp = Number(user.xp) || 0;
             user.name = String(user.name || "").trim().replace(/\s+/g, " ");
+            user.classCode = normalizeClassCode(user.classCode);
             user.unlockedSpecials = Array.isArray(user.unlockedSpecials) ? user.unlockedSpecials : [];
             user.arcadeDone = Array.isArray(user.arcadeDone) ? user.arcadeDone : [];
             user.usedCodes = (Array.isArray(user.usedCodes) ? user.usedCodes : []).map(entry => {
@@ -356,7 +378,7 @@ _JS_TEMPLATE = r'''
                 if (!data._recoveryCode && codesMap[k]) {
                     data._recoveryCode = formatRecoveryCode(codesMap[k]);
                 }
-                let canon = data.user.name ? normalizeNameKey(data.user.name) : k;
+                let canon = data.user.name ? studentKey(data.user.name, data.user.classCode) : k;
                 const code = formatRecoveryCode(data._recoveryCode)
                     || formatRecoveryCode(codesMap[canon]);
                 if (code && keyByCode[code] && keyByCode[code] !== canon) {
@@ -390,7 +412,7 @@ _JS_TEMPLATE = r'''
                     const legacy = storageGet(LEGACY_KEY);
                     if (legacy) {
                         const data = window.app.normalizeData(JSON.parse(legacy));
-                        const key = normalizeNameKey(data.user.name) || "__pending__";
+                        const key = data.user.name ? studentKey(data.user.name, data.user.classCode) : "__pending__";
                         students[key] = data;
                         storageSet(LEGACY_KEY + "_backup", legacy);
                         storageRemove(LEGACY_KEY);
@@ -415,6 +437,11 @@ _JS_TEMPLATE = r'''
                 // La clave guardada puede ser una duplicada ya fusionada
                 const canon = normalizeNameKey(window.app.currentKey);
                 if (students[canon]) window.app.currentKey = canon;
+                else {
+                    const byName = Object.keys(students).filter(k =>
+                        k === canon || k.startsWith(canon + "@"));
+                    if (byName.length === 1) window.app.currentKey = byName[0];
+                }
             }
             if (window.app.currentKey && students[window.app.currentKey]) {
                 window.app.data = cloneData(students[window.app.currentKey]);
@@ -436,7 +463,8 @@ _JS_TEMPLATE = r'''
         saveData: (opts) => {
             try {
                 const key = window.app.data.user.name
-                    ? normalizeNameKey(window.app.data.user.name) : "__pending__";
+                    ? studentKey(window.app.data.user.name,
+                                 window.app.data.user.classCode) : "__pending__";
                 window.app.currentKey = key;
                 if (!(opts && opts.keepUpdatedAt)) {
                     window.app.data.updatedAt = new Date().toISOString();
@@ -604,6 +632,7 @@ _JS_TEMPLATE = r'''
             window.app._cloudQueue[key] = {
                 code: code,
                 alias: String(window.app.data.user.name).slice(0, 60),
+                classCode: normalizeClassCode(window.app.data.user.classCode),
                 progress: publicProgress(window.app.data),
                 updatedAt: window.app.data.updatedAt || new Date().toISOString()
             };
@@ -635,6 +664,7 @@ _JS_TEMPLATE = r'''
             }
             const result = await window.__joCloud.push(recoveryHash(snapshot.code), {
                 alias: snapshot.alias,
+                classCode: normalizeClassCode(snapshot.classCode),
                 progress: snapshot.progress,
                 updatedAt: snapshot.updatedAt
             });
@@ -672,7 +702,8 @@ _JS_TEMPLATE = r'''
                     unlockedSpecials: union(a.user.unlockedSpecials, b.user.unlockedSpecials),
                     arcadeDone: union(a.user.arcadeDone, b.user.arcadeDone),
                     legendShown: !!(a.user.legendShown || b.user.legendShown),
-                    myVote: base.user.myVote || other.user.myVote || ""
+                    myVote: base.user.myVote || other.user.myVote || "",
+                    classCode: base.user.classCode || other.user.classCode || ""
                 }),
                 missions: MISSION_DEFS.map(m => Object.assign({}, m, { completed: !!completed[m.id] })),
                 journal: journal,
@@ -689,6 +720,10 @@ _JS_TEMPLATE = r'''
             if (!code || !window.__joCloud || !window.app.data.user.name) return;
             const result = await window.__joCloud.pull(recoveryHash(code));
             if (result.status === "ok" && result.data && result.data.progress) {
+                if (result.data.classCode && result.data.progress.user
+                    && !result.data.progress.user.classCode) {
+                    result.data.progress.user.classCode = result.data.classCode;
+                }
                 const before = JSON.stringify(publicProgress(window.app.data));
                 const localCode = window.app.data._recoveryCode;
                 window.app.data = window.app.mergeProgress(window.app.data, result.data.progress);
@@ -733,7 +768,8 @@ _JS_TEMPLATE = r'''
             }
             const cloudData = window.app.normalizeData(result.data.progress);
             if (!cloudData.user.name) return show(TEXTS.recovery_not_found, false);
-            const key = normalizeNameKey(cloudData.user.name);
+            if (result.data.classCode && !cloudData.user.classCode) cloudData.user.classCode = normalizeClassCode(result.data.classCode);
+            const key = studentKey(cloudData.user.name, cloudData.user.classCode);
             const existing = window.app.students[key];
             window.app.data = existing
                 ? window.app.mergeProgress(existing, cloudData) : cloudData;
@@ -745,6 +781,7 @@ _JS_TEMPLATE = r'''
             window.app.selectedTrait = window.app.data.user.trait || "";
             const nameField = document.getElementById('player-name');
             if (nameField) nameField.value = window.app.data.user.name;
+            window.app.renderClassCode();
             window.app.saveData({ keepUpdatedAt: true, skipCloud: true });
             window.app.renderAvatars(); window.app.renderTraits();
             window.app.renderJournal(); window.app.renderNominees();
@@ -783,6 +820,7 @@ __HOME_JS__
                 if (window.__joCloud) window.app.pullCloud();
             }
             window.app.renderRecoveryCode();
+            window.app.renderClassCode();
             window.app.updateUI();
             // Teclado: Enter/Espacio activan elementos role=button
             document.addEventListener('keydown', (ev) => {
@@ -797,6 +835,7 @@ __HOME_JS__
             if (window.app.data.user.name) {
                 const nameField = document.getElementById('player-name');
                 if (nameField) nameField.value = window.app.data.user.name;
+                window.app.renderClassCode();
                 window.app.nav('home', false);
             } else {
                 window.app.nav('login', false);
@@ -851,7 +890,7 @@ __HOME_JS__
                 'oscars': () => window.app.renderNominees(),
                 'map': () => window.app.restoreMapPins(),
                 'login': () => { window.app.renderAvatars(); window.app.renderTraits(); window.app.renderExistingStudents(); },
-                'profil': () => { window.app.renderErrorLog(); window.app.renderRecoveryCode(); },
+                'profil': () => { window.app.renderErrorLog(); window.app.renderRecoveryCode(); window.app.renderClassCode(); },
                 'home': () => window.app.renderHome()
             };
             if (renders[view]) {
@@ -971,7 +1010,8 @@ __HOME_JS__
                 const st = window.app.students[key];
                 const chip = document.createElement('button');
                 chip.className = "student-chip";
-                chip.innerHTML = window.app.avatarHTML(st.user.sprite) + " " + escapeHtml(st.user.name);
+                chip.innerHTML = window.app.avatarHTML(st.user.sprite) + " " + escapeHtml(st.user.name)
+                    + (st.user.classCode ? " · " + escapeHtml(st.user.classCode) : "");
                 chip.onclick = () => window.app.loadStudent(key);
                 box.appendChild(chip);
             });
@@ -985,6 +1025,7 @@ __HOME_JS__
             window.app.selectedTrait = window.app.data.user.trait || "";
             const nameField = document.getElementById('player-name');
             if (nameField) nameField.value = window.app.data.user.name;
+            window.app.renderClassCode();
             window.app.saveData({ keepUpdatedAt: true });
             window.app.ensureRecoveryCode(true);
             window.app.pullCloud();
@@ -1004,7 +1045,7 @@ __HOME_JS__
             const nameField = document.getElementById('player-name');
             if (nameField) nameField.value = "";
             window.app.renderAvatars(); window.app.renderTraits();
-            window.app.renderExistingStudents(); window.app.renderRecoveryCode();
+            window.app.renderExistingStudents(); window.app.renderRecoveryCode(); window.app.renderClassCode();
             window.app.nav('login');
         },
 
@@ -1074,7 +1115,10 @@ __HOME_JS__
             if (!window.app.selectedSprite || !name || !window.app.selectedTrait) {
                 return alert(TEXTS.alert_profile);
             }
-            const key = normalizeNameKey(name);
+            const classField = document.getElementById('class-code-input');
+            const classCode = normalizeClassCode(classField ? classField.value : "");
+            if (!isValidClassCode(classCode)) return alert(TEXTS.class_code_invalid);
+            const key = studentKey(name, classCode);
             const pendingUnlocks = window.app.data.user.unlockedSpecials || [];
             if (window.app.students[key] && window.app.currentKey !== key) {
                 // Alumno ya existente en este dispositivo: recuperar su progreso
@@ -1093,6 +1137,7 @@ __HOME_JS__
                 window.app.data.user.unlockedSpecials = pendingUnlocks.slice();
             }
             window.app.data.user.name = name;
+            if (classCode) window.app.data.user.classCode = classCode;
             window.app.data.user.sprite = window.app.selectedSprite;
             window.app.data.user.trait = window.app.selectedTrait;
             if (window.app.students["__pending__"] && key !== "__pending__") {
@@ -1103,6 +1148,36 @@ __HOME_JS__
             window.app.pullCloud();
             window.app.renderJournal(); window.app.renderNominees(); window.app.restoreMapPins();
             window.app.nav('home');
+        },
+
+        // --- Clase por curso/año (bloque 2) ---
+        renderClassCode: () => {
+            const code = normalizeClassCode(
+                window.app.data && window.app.data.user
+                    ? window.app.data.user.classCode : "");
+            const current = document.getElementById('class-current');
+            if (current) current.innerText = code
+                ? TEXTS.class_current.replace('{code}', code) : TEXTS.class_none;
+            ['class-code-input', 'class-code-profile'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el && code && !el.value) el.value = code;
+            });
+        },
+        joinClass: () => {
+            const input = document.getElementById('class-code-profile');
+            const msg = document.getElementById('class-msg');
+            const code = normalizeClassCode(input ? input.value : "");
+            if (!code || !isValidClassCode(code)) {
+                if (msg) { msg.innerText = TEXTS.class_code_invalid; msg.style.color = "#dc3545"; }
+                return;
+            }
+            window.app.data.user.classCode = code;
+            window.app.saveData();
+            window.app.renderClassCode(); window.app.renderExistingStudents();
+            if (msg) {
+                msg.innerText = TEXTS.class_joined_msg.replace('{code}', code);
+                msg.style.color = "#28a745";
+            }
         },
 
         // --- Exportar / importar progreso (código copiable) ---

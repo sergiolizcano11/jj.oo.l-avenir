@@ -144,3 +144,58 @@ def generate_analytics_report(rows=None):
     pdf.set_text_color(220, 20, 60)
     pdf.cell(200, 10, _pdf_text("Conclusion Formative (EXEMPLE) : Le systeme a detecte une lacune en grammaire."), 0, 1, 'L')
     return _pdf_bytes(pdf)
+
+
+def generate_class_excel(rows, summary=None, class_code=""):
+    """Excel real de un curso: hoja de alumnos + hoja de resumen."""
+    buffer = io.BytesIO()
+    df = pd.DataFrame(rows or [])
+    if "doc_id" in df.columns:
+        df = df.drop(columns=["doc_id"])
+    with pd.ExcelWriter(buffer, engine='openpyxl') as writer:
+        df.to_excel(writer, index=False,
+                    sheet_name=(f"Curso {class_code}" or "Curso")[:31])
+        if summary:
+            pd.DataFrame([summary]).to_excel(
+                writer, index=False, sheet_name="Resumen")
+    return buffer.getvalue()
+
+
+def generate_class_report(rows, summary, class_code=""):
+    """PDF real de un curso para evaluar (alias, sin datos personales)."""
+    rows = rows or []
+    summary = summary or {}
+    pdf = FPDF()
+    pdf.set_auto_page_break(auto=True, margin=15)
+    pdf.add_page()
+    pdf.set_font("Arial", 'B', 20)
+    pdf.set_text_color(0, 102, 204)
+    title = f"RAPPORT DE CLASSE - {class_code}" if class_code else "RAPPORT DE CLASSE"
+    pdf.cell(200, 15, _pdf_text(title), 0, 1, 'C')
+    pdf.set_text_color(0, 0, 0)
+    pdf.set_font("Arial", 'B', 12)
+    pdf.cell(200, 8, _pdf_text(
+        f"Donnees reelles Firebase - {summary.get('alumnos', len(rows))} eleve(s) "
+        f"(alias uniquement, sans donnees personnelles)"), 0, 1, 'L')
+    pdf.set_font("Arial", '', 12)
+    pdf.cell(200, 8, _pdf_text(
+        f"XP moyenne : {summary.get('xp_media', 0)} - XP totale : "
+        f"{summary.get('xp_total', 0)} - Missions validees : "
+        f"{summary.get('misiones_completadas', 0)}"), 0, 1, 'L')
+    ods = summary.get('ods_trabajados') or []
+    pdf.cell(200, 8, _pdf_text(
+        "ODD travailles : " + (", ".join(str(o) for o in ods) if ods else "-")),
+        0, 1, 'L')
+    pdf.ln(4)
+    if not rows:
+        pdf.cell(200, 8, _pdf_text("Aucun eleve dans ce cours pour le moment."),
+                 0, 1, 'L')
+    for r in rows:
+        line = (f"- {r.get('Alias', '')} : niveau {r.get('Nivel', '')}, "
+                f"{r.get('XP', 0)} XP, missions {r.get('Misiones', '0/6')} "
+                f"({r.get('Misiones hechas', '') or '-'}), "
+                f"arcade {r.get('Preguntas arcade', 0)}, "
+                f"journal {r.get('Entradas diario', 0)}, "
+                f"maj {str(r.get('Última actualización', ''))[:10]}")
+        pdf.multi_cell(200, 8, _pdf_text(line))
+    return _pdf_bytes(pdf)
