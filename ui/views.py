@@ -1,4 +1,6 @@
 
+from ui.home import build_home_html
+
 # ==========================================================
 # 6. HTML FINAL (VISTAS COMPLETAS)
 # Mejoras: zoom permitido, textos según idioma (dock, portfolio,
@@ -21,7 +23,7 @@ def build_html_code(t, CSS_CODE, JS_CODE, lang_code="fr", chapter_title="", time
     <!-- HEADER NATIVO CON ESPACIO PARA EL TEMPORIZADOR -->
     <div id="app-header" class="app-header">
         <button class="back-btn" aria-label="{t['back']}" onclick="window.app.nav('home')"><i class="fa-solid fa-chevron-left"></i></button>
-        <div id="header-title" class="header-title">TITRE</div>
+        <div id="header-title" class="header-title">{chapter_title}</div>
         <div id="escape-timer" style="font-weight:bold; color:#dc3545; font-size:1.2rem; display:none; margin-right:15px;"></div>
     </div>
 
@@ -102,19 +104,10 @@ def build_html_code(t, CSS_CODE, JS_CODE, lang_code="fr", chapter_title="", time
         </div>
     </section>
 
-    <!-- MENÚ PRINCIPAL (HOME) -->
+    <!-- MENÚ PRINCIPAL (HOME tipo videojuego: ui/home.py) -->
     <section id="view-home" class="view">
-        <div class="d-flex align-items-center justify-content-between mb-4 mt-2">
-            <div>
-                <h1 style="font-family: var(--font-head); font-weight: 900; font-size: 2rem; color: #222; margin:0;">J.O. AVENIR</h1>
-                <div class="badge bg-warning text-dark fs-6 mt-1"><i class="fa-solid fa-star"></i> <span class="xp-counter">0</span> XP</div>
-                <div class="badge bg-success text-white fs-6 mt-1">{chapter_title}</div>
-            </div>
-            <div class="mini-avatar" style="font-size: 2.2rem; color: var(--primary); background: white; padding: 15px; border-radius: 50%; box-shadow: 0 4px 10px rgba(0,0,0,0.1);"></div>
-        </div>
-
-        <div class="glass-panel mb-4" style="position:relative;">
-            <button id="golden-star" aria-label="{t['legend_unlocked']}" onclick="window.app.openLegend()">⭐</button>
+{build_home_html(t, chapter_title)}
+        <div class="glass-panel mb-4">
             <h6 class="fw-bold"><i class="fa-solid fa-earth-americas text-primary"></i> {t['global_impact']}</h6>
             <div class="progress" style="height: 15px; border-radius: 10px; background:#fff;">
                 <div id="global-xp" class="progress-bar fill-global bg-success progress-bar-striped progress-bar-animated" style="width: 0%"></div>

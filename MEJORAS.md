@@ -171,3 +171,57 @@ alumnos guardados bajo varias claves, cola de subida por alumno con
 foto de su código, indicador de nube honesto (solo «guardado» tras
 confirmación del servidor; en cola/fallo → estado real + JJOO-E203)
 y recuperación leyendo del servidor. Detalle y causa en FIREBASE.md.
+
+## Bloque 1: arreglos visuales (13 dic 2026)
+
+Trabajo por bloques pedido por Sergio: este bloque se verifica antes
+de pasar al panel del profesor por cursos/años y al modo
+demostración para el tribunal (no implementados todavía).
+
+- **«TITRE» sin sustituir**: la cabecera traía el marcador literal
+  `TITRE` y en login/home nadie lo reemplazaba. Ahora la cabecera
+  nace con el título del capítulo según idioma
+  (`ui/views.py` + `CHAPTER_TITLE` en `ui/scripts.py`) y `nav()`
+  lo mantiene en login/home; en el resto de pantallas sigue
+  mostrando el título de la sección.
+- **Alumnos duplicados en «Élèves sur cet appareil»**: la
+  deduplicación solo corría al cargar. Ahora hay una única función
+  `dedupeStudents()` que fusiona por nombre normalizado **o** por
+  mismo código de recuperación, conservando progreso (XP máximo,
+  misiones) y código, y se aplica al cargar, **al guardar** y
+  **al pintar la lista**. Cada alumno sale una sola vez también
+  tras recargar, cambiar de alumno y recuperar con código.
+- **Home tipo videojuego** en módulo propio nuevo **`ui/home.py`**
+  (compartimento separado: HTML, CSS, JS y umbrales de nivel;
+  `ui/views.py` y `ui/scripts.py` solo lo inyectan):
+  - Atleta protagonista en grande con nombre/alias, rasgo, XP y
+    capítulo.
+  - **Nivel desde el XP** (umbrales 0/50/100/200/350/500/750/1000,
+    niveles 1-8 con nombre en fr/es/en) y barra de progreso con
+    «te faltan N XP para el nivel siguiente».
+  - **Medallas y logros reales**, sin métricas inventadas: bronce
+    100 XP, plata 300, oro 500, misiones completadas x/6,
+    preguntas de arcade con XP ya ganada y entradas del diario.
+  - **Próxima misión destacada** con número, ODS, objetivo,
+    estado (esperando código o capítulo requerido) y botón de
+    acceso directo a su ventana; si están las 6 hechas, mensaje
+    de enhorabuena.
+  - Textos nuevos traducidos fr/es/en con paridad (199 claves).
+
+Verificación local (la de en vivo la hace el agente principal tras
+subir a la rama): `py_compile` OK; HTML generado fr/es/en sin
+«TITRE»; `node --check` OK; Chromium real con origen http y datos
+duplicados antiguos simulados (mismo alumno bajo varias claves):
+home con atleta grande, nivel 2 con 80 XP fusionados, misiones
+1/6, próxima misión 2 esperando código, lista con cada alumno una
+vez al crear/cambiar/recuperar/recargar, 6 misiones visibles y sin
+errores de página ni registro de errores. En iframe `srcdoc` de
+origen opaco también funciona (home, nivel, 6 misiones); ahí
+`localStorage` está denegado por el propio escenario de prueba y
+sale el aviso JJOO-E201 ya conocido, que en Streamlit en vivo no
+aparece porque el guardado local sí es accesible.
+
+Pendiente tras este bloque: verificación en vivo por Sergio,
+panel del profesor por cursos/años, modo demostración tribunal y
+contraseña del profesor en Secrets. «TITRE» y duplicados salen de
+pendiente si la verificación en vivo los confirma.

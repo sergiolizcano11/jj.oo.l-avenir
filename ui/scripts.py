@@ -1,5 +1,7 @@
 import json
 
+from ui.home import build_home_js
+
 # ==========================================================
 # 5. JAVASCRIPT LOGIC (chatbot, dock, DUA, timer, misiones
 #    validables, avatares especiales, voz, progreso por alumno)
@@ -60,6 +62,8 @@ def build_js_code(t, speech_lang="fr-FR", chapter=1, timer_min=45):
     js = js.replace("__SPEECH_LANG__", _json_for_js(speech_lang))
     js = js.replace("__TEXTS__", _json_for_js(texts))
     js = js.replace("__MISSIONS__", _json_for_js(missions))
+    js = js.replace("__CHAPTER_TITLE__", _json_for_js(t["chap_titles"][int(chapter)]))
+    js = js.replace("__HOME_JS__", build_home_js(t))
     js = js.replace("__CHAPTER__", str(int(chapter)))
     js = js.replace("__TIMER_MIN__", str(int(timer_min)))
     return js
@@ -72,6 +76,7 @@ _JS_TEMPLATE = r'''
     const SPEECH_LANG = __SPEECH_LANG__;
     const TEXTS = __TEXTS__;
     const MISSION_DEFS = __MISSIONS__;
+    const CHAPTER_TITLE = __CHAPTER_TITLE__;
     const STUDENTS_KEY = "jo_avenir_2026_students_v2";
     const CURRENT_KEY = "jo_avenir_2026_current";
     const LEGACY_KEY = "jo_avenir_2026";
@@ -335,6 +340,47 @@ _JS_TEMPLATE = r'''
             };
         },
 
+
+        // Fusiona alumnos duplicados (misma persona bajo varias claves:
+        // mismo nombre normalizado o mismo código de recuperación),
+        // conservando progreso y código. Se usa al cargar, al guardar
+        // y al pintar la lista, para que nunca salgan chips repetidos
+        // ni tras recargar, cambiar de alumno o recuperar con código.
+        dedupeStudents: (students) => {
+            const codesMap = loadRecoveryCodes();
+            const deduped = {};
+            const keyByCode = {};
+            let changed = false;
+            Object.keys(students || {}).forEach(k => {
+                const data = window.app.normalizeData(students[k]);
+                if (!data._recoveryCode && codesMap[k]) {
+                    data._recoveryCode = formatRecoveryCode(codesMap[k]);
+                }
+                let canon = data.user.name ? normalizeNameKey(data.user.name) : k;
+                const code = formatRecoveryCode(data._recoveryCode)
+                    || formatRecoveryCode(codesMap[canon]);
+                if (code && keyByCode[code] && keyByCode[code] !== canon) {
+                    canon = keyByCode[code]; // mismo código = mismo alumno
+                }
+                if (!data._recoveryCode && codesMap[canon]) {
+                    data._recoveryCode = formatRecoveryCode(codesMap[canon]);
+                }
+                if (deduped[canon]) {
+                    const merged = window.app.mergeProgress(deduped[canon], data);
+                    merged._recoveryCode = deduped[canon]._recoveryCode
+                        || data._recoveryCode || formatRecoveryCode(codesMap[canon]);
+                    deduped[canon] = merged;
+                    changed = true;
+                } else {
+                    deduped[canon] = data;
+                    if (canon !== k) changed = true;
+                }
+                const finalCode = formatRecoveryCode(deduped[canon]._recoveryCode);
+                if (finalCode) keyByCode[finalCode] = canon;
+            });
+            return { students: deduped, changed: changed };
+        },
+
         loadStudents: () => {
             let students = {};
             students = loadAllStudents();
@@ -351,32 +397,7 @@ _JS_TEMPLATE = r'''
                     }
                 } catch (e) { console.warn("Migración:", e); }
             }
-            // Deduplicar: versiones anteriores podían guardar el mismo
-            // alumno bajo varias claves (al cambiar de alumno se
-            // reutilizaba su objeto) y salían chips duplicados, cada
-            // uno con su propio código. Se fusionan en la clave
-            // canónica del nombre conservando progreso y código.
-            const codesMap = loadRecoveryCodes();
-            const deduped = {};
-            Object.keys(students).forEach(k => {
-                const data = window.app.normalizeData(students[k]);
-                if (!data._recoveryCode && codesMap[k]) {
-                    data._recoveryCode = formatRecoveryCode(codesMap[k]);
-                }
-                const canon = data.user.name ? normalizeNameKey(data.user.name) : k;
-                if (deduped[canon]) {
-                    const merged = window.app.mergeProgress(deduped[canon], data);
-                    merged._recoveryCode = deduped[canon]._recoveryCode
-                        || data._recoveryCode || formatRecoveryCode(codesMap[canon]);
-                    deduped[canon] = merged;
-                } else {
-                    if (!data._recoveryCode && codesMap[canon]) {
-                        data._recoveryCode = formatRecoveryCode(codesMap[canon]);
-                    }
-                    deduped[canon] = data;
-                }
-            });
-            students = deduped;
+            students = window.app.dedupeStudents(students).students;
             window.app.students = students;
             // Persistir la limpieza y el código dentro del registro del
             // alumno (misma escritura que el progreso: no se desincroniza
@@ -423,6 +444,7 @@ _JS_TEMPLATE = r'''
                 // Copia profunda: nunca compartir objeto entre claves
                 // (eso duplicaba alumnos al cambiar de uno a otro).
                 window.app.students[key] = cloneData(window.app.data);
+                window.app.students = window.app.dedupeStudents(window.app.students).students;
                 saveAllStudents(window.app.students, key);
             } catch (e) { reportError("JJOO-E201", "guardado-local", e); }
             window.app.updateUI();
@@ -733,6 +755,7 @@ _JS_TEMPLATE = r'''
             window.app.nav('home');
         },
 
+__HOME_JS__
         init: () => {
             window.app.setupErrorHandling();
             if (storageGet('jo_avenir_zen') === 'true') document.body.classList.add('mode-zen');
@@ -797,6 +820,7 @@ _JS_TEMPLATE = r'''
             if (header && title) {
                 if (view === 'login' || view === 'home') {
                     header.classList.remove('visible');
+                    title.innerText = CHAPTER_TITLE;
                 } else {
                     header.classList.add('visible');
                     const titles = {
@@ -827,7 +851,8 @@ _JS_TEMPLATE = r'''
                 'oscars': () => window.app.renderNominees(),
                 'map': () => window.app.restoreMapPins(),
                 'login': () => { window.app.renderAvatars(); window.app.renderTraits(); window.app.renderExistingStudents(); },
-                'profil': () => { window.app.renderErrorLog(); window.app.renderRecoveryCode(); }
+                'profil': () => { window.app.renderErrorLog(); window.app.renderRecoveryCode(); },
+                'home': () => window.app.renderHome()
             };
             if (renders[view]) {
                 try { renders[view](); }
@@ -927,6 +952,18 @@ _JS_TEMPLATE = r'''
         renderExistingStudents: () => {
             const box = document.getElementById('existing-students');
             if (!box) return;
+            const deduped = window.app.dedupeStudents(window.app.students);
+            if (deduped.changed) {
+                window.app.students = deduped.students;
+                try {
+                    saveAllStudents(window.app.students, null);
+                    const codes = loadRecoveryCodes();
+                    Object.keys(window.app.students).forEach(k => {
+                        if (window.app.students[k]._recoveryCode) codes[k] = window.app.students[k]._recoveryCode;
+                    });
+                    storageSet(RECOVERY_KEY, JSON.stringify(codes));
+                } catch (e) { /* se reintenta al guardar */ }
+            }
             const keys = Object.keys(window.app.students).filter(k => k !== "__pending__");
             if (!keys.length) { box.innerHTML = ""; return; }
             box.innerHTML = '<div class="small text-secondary mb-1">' + escapeHtml(TEXTS.existing_students) + '</div>';
@@ -1012,6 +1049,7 @@ _JS_TEMPLATE = r'''
                 && window.app.data.missions.every(m => m.completed);
             const gs = document.getElementById('golden-star');
             if (gs) gs.style.display = (globalPct >= 100 || allMissions) ? 'block' : 'none';
+            if (window.app.renderHome) window.app.renderHome();
         },
 
         openLegend: () => {
