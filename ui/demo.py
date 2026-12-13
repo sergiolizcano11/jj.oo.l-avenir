@@ -40,16 +40,80 @@ def _exit():
     st.rerun()
 
 
+_DEMO_CSS = """
+<style>
+/* Barra demo bien visible: tarjeta ámbar sobre la app, botón grande.
+   Las clases st-key-* salen de las claves de contenedor/botón. */
+.st-key-demo_bar {
+    position: relative; z-index: 5;
+    margin: 0 0 0.75rem 0; padding: 0.75rem 1rem;
+    border: 3px solid #FFB100; border-radius: 16px;
+    background: linear-gradient(135deg, #FFF7E0, #FFE9B8);
+    box-shadow: 0 4px 14px rgba(0,0,0,0.25);
+}
+.st-key-demo_bar p, .st-key-demo_bar li { color: #1b1b1b; }
+.st-key-demo_bar button p,
+.st-key-demo_enter_sidebar_btn button p,
+.st-key-demo_exit_sidebar_btn button p { color: inherit !important; }
+.st-key-demo_bar button[kind="primary"],
+.st-key-demo_enter_sidebar_btn button[kind="primary"],
+.st-key-demo_exit_sidebar_btn button[kind="primary"] { color: #ffffff; }
+.st-key-demo_bar button, .st-key-demo_enter_sidebar_btn button,
+.st-key-demo_exit_sidebar_btn button {
+    min-height: 3.5rem; font-size: 1.1rem; font-weight: 800;
+    white-space: normal; line-height: 1.25;
+}
+@media (max-width: 640px) {
+    .st-key-demo_bar { padding: 0.5rem 0.6rem; }
+    .st-key-demo_bar button { min-height: 3.25rem; font-size: 1rem; }
+    /* Guion compacto en móvil: aviso, salir y paso sin scroll largo */
+    .st-key-demo_bar [data-testid="stVerticalBlock"] { gap: 0.5rem; }
+    .st-key-demo_bar h3 { font-size: 1.15rem; padding: 0.25rem 0; }
+    .st-key-demo_bar p, .st-key-demo_bar li { font-size: 0.92rem; }
+}
+</style>
+"""
+
+
+def _demo_container():
+    """Contenedor con clave para el CSS (respaldo si la versión es vieja)."""
+    try:
+        return st.container(key="demo_bar")
+    except TypeError:
+        return st.container()
+
+
+def render_demo_entry(t, key="demo_enter_btn"):
+    """Botón de entrada demo (zona principal o respaldo en lateral)."""
+    st.markdown(_DEMO_CSS, unsafe_allow_html=True)
+    if st.button(t['demo_enter'], type="primary", use_container_width=True,
+                 key=key):
+        _enter()
+    st.caption(t['demo_enter_help'])
+
+
+def render_demo_exit(t, key="demo_exit_sidebar_btn"):
+    """Botón de salida demo de respaldo (barra lateral)."""
+    st.markdown(_DEMO_CSS, unsafe_allow_html=True)
+    if st.button(t['demo_exit'], type="primary", use_container_width=True,
+                 key=key):
+        _exit()
+
+
 def render_demo_bar(t):
-    """Entrada en un clic / aviso + guion + salida (zona principal)."""
+    """Entrada en un clic / aviso + guion + salida (zona principal).
+
+    Va lo primero de la zona principal, en una tarjeta ámbar con
+    botón grande, para verse y pulsarse sin scroll nada más abrir.
+    """
+    with _demo_container():
+        _render_demo_bar_inner(t)
+
+
+def _render_demo_bar_inner(t):
+    st.markdown(_DEMO_CSS, unsafe_allow_html=True)
     if not st.session_state.get("demo_mode"):
-        col_btn, col_help = st.columns([1, 2])
-        with col_btn:
-            if st.button(t['demo_enter'], use_container_width=True,
-                         key="demo_enter_btn"):
-                _enter()
-        with col_help:
-            st.caption(t['demo_enter_help'])
+        render_demo_entry(t)
         return
 
     st.warning(t['demo_banner'])
@@ -66,7 +130,8 @@ def render_demo_bar(t):
                 "demo_guide_open", True)
             st.rerun()
     with col_exit:
-        if st.button(t['demo_exit'], use_container_width=True, key="demo_exit_btn"):
+        if st.button(t['demo_exit'], type="primary", use_container_width=True,
+                     key="demo_exit_btn"):
             _exit()
 
     if st.session_state.get("demo_guide_open", True):

@@ -47,6 +47,18 @@ else:
 t = translations.get(st.session_state.lang, translations['Français'])
 dynamic_title = t['chap_titles'][st.session_state.chapter]
 
+# CSS global ANTES de pintar nada: la cabecera fija de Streamlit
+# mide ~3.5rem; si el contenedor principal tiene menos padding-top
+# (antes 1rem), la primera barra (botón demo / aviso / guion) queda
+# tapada bajo la cabecera y no se ve ni se puede pulsar. Con 4.75rem
+# la barra demo queda visible sin scroll en escritorio y móvil.
+st.markdown(
+    "<style>#MainMenu {visibility: hidden;} footer {visibility: hidden;} "
+    ".block-container {max-width: none; padding: 4.75rem 1rem 1rem 1rem;}"
+    "@media (max-width: 640px) {.block-container "
+    "{padding: 4.5rem 0.5rem 0.5rem 0.5rem;}}</style>",
+    unsafe_allow_html=True)
+
 # ==========================================================
 # 3. BARRA LATERAL DEL PROFESOR Y ANALÍTICAS
 # ==========================================================
@@ -65,9 +77,6 @@ dynamic_title = t['chap_titles'][st.session_state.chapter]
 
 # Bloque 3: entrada en un clic / aviso DEMO + guion + salida.
 render_demo_bar(t)
-
-# Ocultar footer y menú principal, pero DEJAR VISIBLE la flecha lateral del profesor
-st.markdown("<style>#MainMenu {visibility: hidden;} footer {visibility: hidden;} .block-container {padding:0; padding-top: 1rem;}</style>", unsafe_allow_html=True)
 
 JS_CODE = build_js_code(
     t,

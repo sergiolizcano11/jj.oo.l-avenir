@@ -20,7 +20,7 @@ from core.reports import (
     get_mock_data,
 )
 from data.translations import get_tts_lang, translations
-from ui.demo import render_demo_panel
+from ui.demo import render_demo_entry, render_demo_exit, render_demo_panel
 from ui.teacher_panel import render_teacher_panel
 
 # Contraseña por defecto SOLO si no hay secreto configurado en Streamlit.
@@ -54,8 +54,16 @@ def render_sidebar():
         # progresos, capítulo compartido ni borrado de alumnos.
         if st.session_state.get("demo_mode"):
             st.warning(t['demo_banner'])
+            # Salida de respaldo también en la lateral.
+            render_demo_exit(t)
             render_demo_panel(t)
             return
+
+        # Respaldo de entrada demo: el botón principal va en la zona
+        # central (ui/demo.py), este queda por si la lateral está
+        # abierta y no se ve el de arriba.
+        render_demo_entry(t, key="demo_enter_sidebar_btn")
+        st.divider()
 
         with st.expander(t.get('tts', "Lecteur")):
             text_to_speak = st.text_input("", "Allez!")
